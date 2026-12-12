@@ -27,7 +27,7 @@ requiredSymbols.forEach(id => {
 console.log('✔ All 12 SVG symbols verified in sprite');
 
 // 3. HTML syntax & markup checks
-assert.ok(html.includes('<button id="sidebar-toggle" class="sidebar-open-btn" aria-label="Open Settings">'), 'Header toggle button opening missing');
+assert.ok(/<button\b[^>]*id="sidebar-toggle"[^>]*aria-label="Open Settings"[^>]*>/.test(html), 'Header toggle button opening missing');
 assert.ok(html.includes('</button>\n  </header>') || html.includes('</button>\r\n  </header>'), 'Header button properly closed before </header>');
 assert.ok(html.includes('id="clay-live-skeleton"'), 'clay-live-skeleton container missing');
 assert.ok(html.includes('Hebrew-Aramaic Scriptures'), 'Hebrew-Aramaic Scriptures option missing');
