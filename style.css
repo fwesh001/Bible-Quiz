@@ -413,6 +413,11 @@ header h1 {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .screen, .quiz-navigator-ribbon {
+    transition: none;
+    scroll-behavior: auto;
+  }
+
   .clay-skeleton {
     animation: none;
     background: var(--clay-skeleton-base);
@@ -422,8 +427,15 @@ header h1 {
 /* ==========================================================================
    CLAYMORPHIC CORE COMPONENT UTILITIES
    ========================================================================== */
+.container {
+  width: min(960px, 100%);
+}
+
+.clay-card {
+  width: 100%;
+}
+
 .container, .clay-card {
-  width: min(960px, 94vw);
   background: var(--clay-surface);
   border: var(--clay-border);
   border-radius: var(--radius-lg);
@@ -604,8 +616,34 @@ button.secondary:active, .clay-btn-amber:active {
 
 main {
   display: grid;
-  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: start center;
   padding: 16px 12px;
+}
+
+/* Keep the footer out of view during screen changes without fixing it to the viewport. */
+main:has(#screen-quiz.active, #screen-results.active) {
+  min-block-size: 100svh;
+}
+
+.loading-stage {
+  position: relative;
+}
+
+/* Render the real content under the overlay so revealing it does not reflow the page. */
+.loading-stage[aria-busy="true"] > :not(.stage-skeleton) {
+  visibility: hidden;
+}
+
+.stage-skeleton {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  min-height: 0;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  overflow: hidden;
 }
 
 /* Bookmarking & Reporting Styles */
@@ -773,6 +811,10 @@ main {
   margin-top: 14px;
 }
 
+.results-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 /* ==========================================================================
    SUNKEN CLAY ROUND TIMER
    ========================================================================== */
@@ -840,9 +882,9 @@ body.dark-mode .round-timer-label {
   display: none;
 }
 
-.quiz-nav-pill {
-  flex: 0 0 42px;
-  height: 42px;
+.quiz-navigator-ribbon .quiz-nav-pill {
+  flex: 0 0 48px;
+  min-height: 48px;
   border-radius: var(--radius-pill);
   scroll-snap-align: center;
   background: var(--clay-surface-sunken);
@@ -904,6 +946,7 @@ body.dark-mode .round-timer-label {
 .quiz-main {
   display: block;
   width: 100%;
+  min-width: 0;
 }
 
 .quiz-sidebar {
@@ -1019,7 +1062,7 @@ body.dark-mode .question-timer-chip {
   font-weight: 600;
   font-size: var(--font-question);
   line-height: 1.5;
-  min-height: 110px;
+  min-height: 220px;
   display: flex;
   align-items: center;
 }
@@ -1109,6 +1152,10 @@ body.dark-mode .question-timer-chip {
   flex-direction: column;
   gap: 12px;
   margin-top: 14px;
+}
+
+.option-text, .question {
+  overflow-wrap: anywhere;
 }
 
 .option, .clay-option {
@@ -1764,7 +1811,7 @@ body.dark-mode .sidebar {
    PROGRESSIVE ENHANCEMENT: TABLET BREAKPOINT (min-width: 768px)
    ========================================================================== */
 @media (min-width: 768px) {
-  .container, .clay-card {
+  .container {
     max-width: 720px;
     margin: 0 auto;
     padding: 24px;
@@ -1772,7 +1819,7 @@ body.dark-mode .sidebar {
 
   .quiz-grid {
     display: grid;
-    grid-template-columns: 1fr 200px;
+    grid-template-columns: minmax(0, 1fr) 200px;
     gap: 20px;
     align-items: start;
   }
@@ -1816,14 +1863,15 @@ body.dark-mode .sidebar {
    PROGRESSIVE ENHANCEMENT: DESKTOP BREAKPOINT (min-width: 1200px)
    ========================================================================== */
 @media (min-width: 1200px) {
-  .container, .clay-card {
+  .container {
+    width: min(1040px, 100%);
     max-width: 1040px;
     margin: 0 auto;
     padding: 36px 40px;
   }
 
   .quiz-grid {
-    grid-template-columns: 1fr 260px;
+    grid-template-columns: minmax(0, 1fr) 260px;
     gap: 32px;
   }
 
@@ -1863,7 +1911,7 @@ body.dark-mode .sidebar {
   }
 
   .quiz-grid {
-    grid-template-columns: 1fr 200px;
+    grid-template-columns: minmax(0, 1fr) 200px;
   }
 
   .quiz-sidebar {

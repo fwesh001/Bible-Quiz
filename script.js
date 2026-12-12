@@ -249,6 +249,7 @@ const els = {
   btnShowResultsMsg: document.getElementById('btn-show-results-msg'), // toggle back to stats
   btnBookmarkCurrent: document.getElementById('btn-bookmark-current'),
   quizNavRibbon: document.getElementById('quiz-nav-ribbon'),
+  liveSkeleton: document.getElementById('clay-live-skeleton'),
   inGameSkeleton: document.getElementById('in-game-skeleton'),
   resultsSkeleton: document.getElementById('results-skeleton'),
   resultsContent: document.getElementById('results-content'),
@@ -261,26 +262,57 @@ const els = {
   clayClueText: document.getElementById('clay-clue-text')
 };
 
-// Ensure `bibleQuestions` exists (may be defined in questions.js). If not, initialize empty.
-if (typeof bibleQuestions === 'undefined') {
-  bibleQuestions = [];
+// The bundled bank is a const in questions.js. Treat approved questions as
+// additions, without mutating or discarding the static bank.
+const bundledQuestions = typeof bibleQuestions === 'undefined' ? [] : bibleQuestions;
+let quizQuestionBank = bundledQuestions;
+
+function withApprovedQuestions(approved) {
+  const key = ({ question }) => question.trim().replace(/\s+/g, ' ').toLowerCase();
+  const seen = new Set(bundledQuestions.map(key));
+  const additions = approved.filter(q => {
+    if (!q || typeof q.question !== 'string' || !q.question.trim()
+      || !Array.isArray(q.options) || q.options.length !== 4
+      || !q.options.every(option => typeof option === 'string')
+      || !Number.isInteger(q.correct) || q.correct < 0 || q.correct >= 4) return false;
+    const id = key(q);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+  return [...bundledQuestions, ...additions];
 }
 
-// Go get the approved questions from the kitchen
-fetch(API_BASE + '/questions/live')
-  .then(parseJsonResponse)
-  .then(data => {
-    if (Array.isArray(data) && data.length > 0) {
-      bibleQuestions = data;
-      console.log("Quiz Loaded with", bibleQuestions.length, "questions!");
-      return;
-    }
-    console.warn('No live questions returned; using bundled questions.js data.');
-    // Now you can call your function to start the quiz
-  })
-  .catch(err => {
-    console.warn('Live question endpoint unavailable, using bundled questions.js data:', err.message || err);
-  });
+// Overlay placeholders while the final content keeps its place in the layout.
+function setStageLoading(skeleton, loading) {
+  const stage = skeleton.parentElement;
+  stage.setAttribute('aria-busy', String(loading));
+  skeleton.hidden = !loading;
+  for (const child of stage.children) {
+    if (child !== skeleton) child.inert = loading;
+  }
+}
+
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+async function loadLiveQuestions() {
+  setStageLoading(els.liveSkeleton, true);
+  const controller = new AbortController();
+  // Keep a slow or unavailable API from delaying the bundled quiz indefinitely.
+  const timeout = setTimeout(() => controller.abort(), 2500);
+  try {
+    const response = await fetch(API_BASE + '/questions/live', { signal: controller.signal });
+    const data = await parseJsonResponse(response);
+    if (Array.isArray(data) && data.length > 0) quizQuestionBank = withApprovedQuestions(data);
+  } catch (error) {
+    console.warn('Live questions unavailable, using the bundled questions.', error.message);
+  } finally {
+    clearTimeout(timeout);
+    setStageLoading(els.liveSkeleton, false);
+  }
+}
+
+loadLiveQuestions();
 
 // ========================
 // Screen Navigation
@@ -288,6 +320,7 @@ fetch(API_BASE + '/questions/live')
 function showScreen(name) {
   Object.values(screens).forEach(s => s.classList.remove('active'));
   screens[name].classList.add('active');
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 // ========================
@@ -299,6 +332,8 @@ let roundTimeLeft = 180;
 let questionTimer = null;
 let questionTimeTotal = 20; // default, will be set from input
 let questionTimeLeft = 20;
+let questionRevealTimer;
+let nextQuestionTimer;
 
 function startQuiz(mode = 'normal') {
   initAudio();
@@ -337,7 +372,7 @@ function startQuiz(mode = 'normal') {
   clearInterval(roundTimer);
   clearInterval(questionTimer);
 
-  let pool = bibleQuestions;
+  let pool = quizQuestionBank;
   if (state.mode === 'normal' && state.category !== 'All') {
     const sel = (state.category || '').toLowerCase();
     pool = pool.filter(q => ((q.category || '').toLowerCase() === sel));
@@ -354,7 +389,7 @@ function startQuiz(mode = 'normal') {
     showToast('No questions match the selected Category and Difficulty. Showing all difficulties instead.', 'warn', 4500);
     state.difficulty = 'All';
     if (els.difficulty) els.difficulty.value = 'All';
-    pool = bibleQuestions;
+    pool = quizQuestionBank;
     if (state.category !== 'All') {
       const sel = (state.category || '').toLowerCase();
       pool = pool.filter(q => ((q.category || '').toLowerCase() === sel));
@@ -365,7 +400,7 @@ function startQuiz(mode = 'normal') {
     const today = new Date();
     const seed = parseInt(`${today.getFullYear()}${(today.getMonth() + 1).toString().padStart(2, '0')}${today.getDate().toString().padStart(2, '0')}`);
     // Pick questions deterministically and also shuffle options deterministically
-    const picked = seededPick(bibleQuestions, 5, seed);
+    const picked = seededPick(quizQuestionBank, 5, seed);
     state.questions = randomizeOptionsForQuestions(picked, seed);
   } else {
     // Determine requested number of questions (default 10, max 50)
@@ -451,7 +486,7 @@ function buildNavigator() {
         stopQuestionTimer();
         state.streak = 0; // jumping breaks streak
         state.index = i;
-        renderQuestion();
+        renderQuestion(true);
       });
       els.navList.appendChild(btn);
     });
@@ -471,7 +506,7 @@ function buildNavigator() {
         stopQuestionTimer();
         state.streak = 0;
         state.index = i;
-        renderQuestion();
+        renderQuestion(true);
       });
       els.quizNavRibbon.appendChild(pill);
     });
@@ -499,8 +534,11 @@ function updateNavigator() {
     });
 
     const activePill = els.quizNavRibbon.querySelector(`.quiz-nav-pill[data-index="${state.index}"]`);
-    if (activePill) {
-      activePill.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    if (activePill && els.quizNavRibbon.clientWidth) {
+      const ribbon = els.quizNavRibbon;
+      const center = activePill.getBoundingClientRect().left - ribbon.getBoundingClientRect().left
+        + ribbon.scrollLeft + (activePill.offsetWidth - ribbon.clientWidth) / 2;
+      ribbon.scrollTo({ left: center, behavior: reduceMotion.matches ? 'instant' : 'smooth' });
     }
   }
 }
@@ -523,7 +561,14 @@ function markNav(i, status) {
   }
 }
 
-function renderQuestion() {
+function renderQuestion(transition = false) {
+  clearTimeout(nextQuestionTimer);
+  clearTimeout(questionRevealTimer);
+  const showPlaceholder = transition && !reduceMotion.matches;
+  setStageLoading(els.inGameSkeleton, showPlaceholder);
+  if (showPlaceholder) {
+    questionRevealTimer = setTimeout(() => setStageLoading(els.inGameSkeleton, false), 120);
+  }
   const q = state.questions[state.index];
   els.qText.textContent = q.question;
 
@@ -757,9 +802,7 @@ function showAnswer(chosenIndex) {
   if (els.fact) els.fact.classList.add('show');
 
   // Next question after delay
-  setTimeout(() => {
-    nextQuestion();
-  }, 3000);
+  nextQuestionTimer = setTimeout(nextQuestion, 3000);
 }
 
 function nextQuestion() {
@@ -770,96 +813,103 @@ function nextQuestion() {
     showResults();
     return;
   }
-  renderQuestion();
+  renderQuestion(true);
 }
 
 function showResults() {
-  // Activate results screen
-  showScreen('results');
+  clearTimeout(nextQuestionTimer);
+  clearTimeout(questionRevealTimer);
+  setStageLoading(els.inGameSkeleton, false);
+  stopQuestionTimer();
+  stopRoundTimer();
 
-  // Display claymorphic results skeleton while compiling metrics and review list
-  if (els.resultsSkeleton && els.resultsContent) {
-    els.resultsSkeleton.style.display = 'block';
-    els.resultsContent.style.display = 'none';
+  // Fill results before switching screens. The loading layer can disappear
+  // without changing the results' height or moving the footer.
+  renderResults();
+  const showPlaceholder = !reduceMotion.matches;
+  setStageLoading(els.resultsSkeleton, showPlaceholder);
+  showScreen('results');
+  if (showPlaceholder) {
+    setTimeout(() => setStageLoading(els.resultsSkeleton, false), 160);
+  }
+}
+
+// The review and bookmarks also render server-supplied question text.
+function escapeQuizText(value) {
+  const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return String(value).replace(/[&<>"']/g, character => entities[character]);
+}
+
+function renderResults() {
+  const accuracy = state.answered ? Math.round((state.correctCount / state.answered) * 100) : 0;
+  if (els.finalScore) els.finalScore.textContent = state.score;
+  if (els.finalAccuracy) els.finalAccuracy.textContent = accuracy + '%';
+  if (els.finalLongest) els.finalLongest.textContent = state.longestStreak;
+  if (els.finalBonuses) els.finalBonuses.textContent = state.bonuses3 + state.bonuses5;
+
+  const msg = encouragementFor(accuracy);
+  if (els.encouragement) {
+    els.encouragement.textContent = msg.text;
+    els.encouragement.title = msg.ref;
   }
 
-  setTimeout(() => {
-    const accuracy = state.answered ? Math.round((state.correctCount / state.answered) * 100) : 0;
-    if (els.finalScore) els.finalScore.textContent = state.score;
-    if (els.finalAccuracy) els.finalAccuracy.textContent = accuracy + '%';
-    if (els.finalLongest) els.finalLongest.textContent = state.longestStreak;
-    if (els.finalBonuses) els.finalBonuses.textContent = state.bonuses3 + state.bonuses5;
+  // Save highs
+  const high = loadHigh();
+  const newHigh = {
+    bestScore: Math.max(high.bestScore || 0, state.score),
+    bestAccuracy: Math.max(high.bestAccuracy || 0, accuracy),
+    bestStreak: Math.max(high.bestStreak || 0, state.longestStreak)
+  };
+  saveHigh(newHigh);
 
-    const msg = encouragementFor(accuracy);
-    if (els.encouragement) {
-      els.encouragement.textContent = msg.text;
-      els.encouragement.title = msg.ref;
-    }
+  // Achievements
+  const earned = evaluateAchievements(accuracy);
+  renderAchievements(earned);
 
-    // Save highs
-    const high = loadHigh();
-    const newHigh = {
-      bestScore: Math.max(high.bestScore || 0, state.score),
-      bestAccuracy: Math.max(high.bestAccuracy || 0, accuracy),
-      bestStreak: Math.max(high.bestStreak || 0, state.longestStreak)
-    };
-    saveHigh(newHigh);
+  // Full question review list
+  if (els.questionReviewList) {
+    els.questionReviewList.innerHTML = '';
+    state.questions.forEach((q, idx) => {
+      let userAnswer = null;
+      let wasCorrect = false;
+      if (q.userAnswer !== undefined && q.userAnswer !== null) {
+        userAnswer = q.options[q.userAnswer];
+        wasCorrect = q.userAnswer === q.correct;
+      }
 
-    // Achievements
-    const earned = evaluateAchievements(accuracy);
-    renderAchievements(earned);
+      const item = document.createElement('div');
+      item.className = 'question-review-item clay-card ' + (wasCorrect ? 'correct' : 'wrong');
 
-    // Full question review list
-    if (els.questionReviewList) {
-      els.questionReviewList.innerHTML = '';
-      state.questions.forEach((q, idx) => {
-        let userAnswer = null;
-        let wasCorrect = false;
-        if (q.userAnswer !== undefined && q.userAnswer !== null) {
-          userAnswer = q.options[q.userAnswer];
-          wasCorrect = q.userAnswer === q.correct;
-        }
+      const qKey = getQuestionKey(q);
+      const isBookmarked = state.bookmarks.some(b => getQuestionKey(b) === qKey);
 
-        const item = document.createElement('div');
-        item.className = 'question-review-item clay-card ' + (wasCorrect ? 'correct' : 'wrong');
+      item.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+          <div class="question-review-q">Q${idx + 1}: ${escapeQuizText(q.question)}</div>
+          <button class="bookmark-btn ${isBookmarked ? 'active' : ''}" title="${isBookmarked ? 'Remove Bookmark' : 'Bookmark for later'}" data-idx="${idx}">
+            ${isBookmarked ? '★' : '☆'}
+          </button>
+        </div>
+        <div class="question-review-category" style="color:var(--clay-primary); font-size:0.92rem; margin-top:2px;">Category: ${escapeQuizText(q.category || 'N/A')}</div>
+        <div class="question-review-user" style="margin-top:4px;">Your answer: <span class="${wasCorrect ? 'question-review-correct' : 'question-review-wrong'}">${userAnswer !== null ? escapeQuizText(userAnswer) : '<i>Skipped</i>'}</span></div>
+        <div>Correct answer: <span class="question-review-correct" style="color:var(--clay-olive); font-weight:600;">${escapeQuizText(q.options[q.correct])}</span></div>
+        <div class="question-review-fact" style="margin-top:4px;">Fact: ${escapeQuizText(q.fact || '')}</div>
+        <div class="question-review-ref" style="color:var(--clay-primary); font-family:var(--font-scripture); font-weight:700;">Reference: ${escapeQuizText(q.reference || '')}</div>
+      `;
 
-        const qKey = getQuestionKey(q);
-        const isBookmarked = state.bookmarks.some(b => getQuestionKey(b) === qKey);
-
-        item.innerHTML = `
-          <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-            <div class="question-review-q">Q${idx + 1}: ${q.question}</div>
-            <button class="bookmark-btn ${isBookmarked ? 'active' : ''}" title="${isBookmarked ? 'Remove Bookmark' : 'Bookmark for later'}" data-idx="${idx}">
-              ${isBookmarked ? '★' : '☆'}
-            </button>
-          </div>
-          <div class="question-review-category" style="color:var(--clay-primary); font-size:0.92rem; margin-top:2px;">Category: ${q.category || 'N/A'}</div>
-          <div class="question-review-user" style="margin-top:4px;">Your answer: <span class="${wasCorrect ? 'question-review-correct' : 'question-review-wrong'}">${userAnswer !== null ? userAnswer : '<i>Skipped</i>'}</span></div>
-          <div>Correct answer: <span class="question-review-correct" style="color:var(--clay-olive); font-weight:600;">${q.options[q.correct]}</span></div>
-          <div class="question-review-fact" style="margin-top:4px;">Fact: ${q.fact || ''}</div>
-          <div class="question-review-ref" style="color:var(--clay-primary); font-family:var(--font-scripture); font-weight:700;">Reference: ${q.reference || ''}</div>
-        `;
-
-        item.querySelector('.bookmark-btn').addEventListener('click', (e) => {
-          const btn = e.currentTarget;
-          const qIdx = parseInt(btn.dataset.idx, 10);
-          const question = state.questions[qIdx];
-          toggleBookmark(question, btn);
-        });
-
-        els.questionReviewList.appendChild(item);
+      item.querySelector('.bookmark-btn').addEventListener('click', (e) => {
+        const btn = e.currentTarget;
+        const qIdx = parseInt(btn.dataset.idx, 10);
+        const question = state.questions[qIdx];
+        toggleBookmark(question, btn);
       });
-    }
 
-    // Update welcome stats now (so returning home shows latest)
-    updateWelcomeStats();
+      els.questionReviewList.appendChild(item);
+    });
+  }
 
-    // Reveal compiled results content smoothly
-    if (els.resultsSkeleton && els.resultsContent) {
-      els.resultsSkeleton.style.display = 'none';
-      els.resultsContent.style.display = 'block';
-    }
-  }, 160);
+  // Update welcome stats now (so returning home shows latest)
+  updateWelcomeStats();
 }
 
 function encouragementFor(accuracy) {
@@ -1438,7 +1488,7 @@ function renderBookmarks() {
 
   state.bookmarks.forEach((q, i) => {
     // Determine answer status
-    let userAnsText = '<i>Skipped</i>';
+    let userAnsText = 'Skipped';
     let ansClass = 'question-review-wrong'; // default red/skipped style
 
     if (q.userAnswer !== undefined && q.userAnswer !== null) {
@@ -1455,23 +1505,23 @@ function renderBookmarks() {
     div.className = 'bookmark-item';
     div.innerHTML = `
       <div class="bookmark-header">
-        <div class="bookmark-q-text">${i + 1}. ${q.question}</div>
+        <div class="bookmark-q-text">${i + 1}. ${escapeQuizText(q.question)}</div>
         <button class="bookmark-btn active" title="Remove Bookmark">★</button>
       </div>
-      <div class="bookmark-meta">Category: ${q.category || 'General'}</div>
+      <div class="bookmark-meta">Category: ${escapeQuizText(q.category || 'General')}</div>
       
       <div class="bookmark-meta">
-        Your Answer: <span class="${ansClass}">${userAnsText}</span>
+        Your Answer: <span class="${ansClass}">${escapeQuizText(userAnsText)}</span>
       </div>
       <div class="bookmark-meta">
-        Correct Answer: <span class="question-review-correct">${(q.options && q.options[q.correct]) ? q.options[q.correct] : 'Unknown'}</span>
+        Correct Answer: <span class="question-review-correct">${escapeQuizText(q.options?.[q.correct] || 'Unknown')}</span>
       </div>
       
       <div class="bookmark-meta" style="margin-top:8px; font-style:italic; color:var(--muted);">
-         Reference: ${q.reference || 'N/A'}
+         Reference: ${escapeQuizText(q.reference || 'N/A')}
       </div>
       <div class="bookmark-meta" style="color:var(--text-2);">
-         Fact: ${q.fact || ''}
+         Fact: ${escapeQuizText(q.fact || '')}
       </div>
 
       <div class="bookmark-actions">

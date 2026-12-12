@@ -97,39 +97,38 @@
   </header>
   <main>
     <div class="container">
-      <!-- Claymorphic Live Question Loading Skeleton (Hidden by default, shown during live loading) -->
-      <div id="clay-live-skeleton" class="clay-skeleton-card" style="display:none;" aria-busy="true" aria-label="Loading live questions from Scripture database">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
-          <div class="clay-skeleton" style="width: 140px; height: 26px; border-radius: var(--radius-pill);"></div>
-          <div class="clay-skeleton clay-skeleton-circle" style="width: 32px; height: 32px;"></div>
-        </div>
-        <div class="clay-skeleton clay-skeleton-text" style="width: 88%; height: 1.25rem;"></div>
-        <div class="clay-skeleton clay-skeleton-text" style="width: 96%; height: 1.25rem;"></div>
-        <div class="clay-skeleton clay-skeleton-text" style="width: 60%; height: 1.25rem; margin-bottom: 24px;"></div>
-        <div style="display: flex; gap: 10px; margin-bottom: 20px;">
-          <div class="clay-skeleton" style="width: 120px; height: 36px; border-radius: var(--radius-md);"></div>
-          <div class="clay-skeleton" style="width: 130px; height: 36px; border-radius: var(--radius-md);"></div>
-        </div>
-        <div class="clay-skeleton clay-skeleton-pill">
-          <div class="clay-skeleton-badge"></div>
-          <div class="clay-skeleton" style="width: 75%; height: 1rem; border-radius: var(--radius-xs);"></div>
-        </div>
-        <div class="clay-skeleton clay-skeleton-pill">
-          <div class="clay-skeleton-badge"></div>
-          <div class="clay-skeleton" style="width: 60%; height: 1rem; border-radius: var(--radius-xs);"></div>
-        </div>
-        <div class="clay-skeleton clay-skeleton-pill">
-          <div class="clay-skeleton-badge"></div>
-          <div class="clay-skeleton" style="width: 82%; height: 1rem; border-radius: var(--radius-xs);"></div>
-        </div>
-        <div class="clay-skeleton clay-skeleton-pill">
-          <div class="clay-skeleton-badge"></div>
-          <div class="clay-skeleton" style="width: 45%; height: 1rem; border-radius: var(--radius-xs);"></div>
-        </div>
-      </div>
-
       <!-- Welcome Screen -->
-      <section id="screen-welcome" class="screen active">
+      <section id="screen-welcome" class="screen loading-stage active">
+        <!-- Claymorphic Live Question Loading Skeleton (Hidden by default, shown during live loading) -->
+        <div id="clay-live-skeleton" class="clay-skeleton-card stage-skeleton" hidden aria-hidden="true">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
+            <div class="clay-skeleton" style="width: 140px; height: 26px; border-radius: var(--radius-pill);"></div>
+            <div class="clay-skeleton clay-skeleton-circle" style="width: 32px; height: 32px;"></div>
+          </div>
+          <div class="clay-skeleton clay-skeleton-text" style="width: 88%; height: 1.25rem;"></div>
+          <div class="clay-skeleton clay-skeleton-text" style="width: 96%; height: 1.25rem;"></div>
+          <div class="clay-skeleton clay-skeleton-text" style="width: 60%; height: 1.25rem; margin-bottom: 24px;"></div>
+          <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+            <div class="clay-skeleton" style="width: 120px; height: 36px; border-radius: var(--radius-md);"></div>
+            <div class="clay-skeleton" style="width: 130px; height: 36px; border-radius: var(--radius-md);"></div>
+          </div>
+          <div class="clay-skeleton clay-skeleton-pill">
+            <div class="clay-skeleton-badge"></div>
+            <div class="clay-skeleton" style="width: 75%; height: 1rem; border-radius: var(--radius-xs);"></div>
+          </div>
+          <div class="clay-skeleton clay-skeleton-pill">
+            <div class="clay-skeleton-badge"></div>
+            <div class="clay-skeleton" style="width: 60%; height: 1rem; border-radius: var(--radius-xs);"></div>
+          </div>
+          <div class="clay-skeleton clay-skeleton-pill">
+            <div class="clay-skeleton-badge"></div>
+            <div class="clay-skeleton" style="width: 82%; height: 1rem; border-radius: var(--radius-xs);"></div>
+          </div>
+          <div class="clay-skeleton clay-skeleton-pill">
+            <div class="clay-skeleton-badge"></div>
+            <div class="clay-skeleton" style="width: 45%; height: 1rem; border-radius: var(--radius-xs);"></div>
+          </div>
+        </div>
         <div class="title-row">
           <h2 style="margin:0"><svg class="clay-icon" style="margin-right:6px;"><use href="#icon-book-open"/></svg>Welcome</h2>
           <span class="subtitle">Test your knowledge of the Scriptures</span>
@@ -206,38 +205,37 @@
         <!-- Horizontal Scrollable Question Navigator Ribbon (Mobile-First) -->
         <nav class="quiz-navigator-ribbon" id="quiz-nav-ribbon" aria-label="Question progress ribbon"></nav>
 
-        <!-- In-Game Question & 4-Option Pill Transition Skeleton Loader -->
-        <div id="in-game-skeleton" class="clay-skeleton-card" style="display:none;" aria-busy="true" aria-label="Loading next question transition">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
-            <div class="clay-skeleton" style="width: 130px; height: 26px; border-radius: var(--radius-pill);"></div>
-            <div class="clay-skeleton clay-skeleton-circle" style="width: 32px; height: 32px;"></div>
+        <div class="quiz-grid loading-stage" id="quiz-grid-content">
+          <!-- In-Game Question & 4-Option Pill Transition Skeleton Loader -->
+          <div id="in-game-skeleton" class="clay-skeleton-card stage-skeleton" hidden aria-hidden="true">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
+              <div class="clay-skeleton" style="width: 130px; height: 26px; border-radius: var(--radius-pill);"></div>
+              <div class="clay-skeleton clay-skeleton-circle" style="width: 32px; height: 32px;"></div>
+            </div>
+            <div class="clay-skeleton clay-skeleton-text" style="width: 90%; height: 1.25rem;"></div>
+            <div class="clay-skeleton clay-skeleton-text" style="width: 95%; height: 1.25rem;"></div>
+            <div class="clay-skeleton clay-skeleton-text" style="width: 55%; height: 1.25rem; margin-bottom: 24px;"></div>
+            <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+              <div class="clay-skeleton" style="width: 120px; height: 36px; border-radius: var(--radius-md);"></div>
+              <div class="clay-skeleton" style="width: 130px; height: 36px; border-radius: var(--radius-md);"></div>
+            </div>
+            <div class="clay-skeleton clay-skeleton-pill">
+              <div class="clay-skeleton-badge"></div>
+              <div class="clay-skeleton" style="width: 72%; height: 1rem; border-radius: var(--radius-xs);"></div>
+            </div>
+            <div class="clay-skeleton clay-skeleton-pill">
+              <div class="clay-skeleton-badge"></div>
+              <div class="clay-skeleton" style="width: 58%; height: 1rem; border-radius: var(--radius-xs);"></div>
+            </div>
+            <div class="clay-skeleton clay-skeleton-pill">
+              <div class="clay-skeleton-badge"></div>
+              <div class="clay-skeleton" style="width: 84%; height: 1rem; border-radius: var(--radius-xs);"></div>
+            </div>
+            <div class="clay-skeleton clay-skeleton-pill">
+              <div class="clay-skeleton-badge"></div>
+              <div class="clay-skeleton" style="width: 62%; height: 1rem; border-radius: var(--radius-xs);"></div>
+            </div>
           </div>
-          <div class="clay-skeleton clay-skeleton-text" style="width: 90%; height: 1.25rem;"></div>
-          <div class="clay-skeleton clay-skeleton-text" style="width: 95%; height: 1.25rem;"></div>
-          <div class="clay-skeleton clay-skeleton-text" style="width: 55%; height: 1.25rem; margin-bottom: 24px;"></div>
-          <div style="display: flex; gap: 10px; margin-bottom: 20px;">
-            <div class="clay-skeleton" style="width: 120px; height: 36px; border-radius: var(--radius-md);"></div>
-            <div class="clay-skeleton" style="width: 130px; height: 36px; border-radius: var(--radius-md);"></div>
-          </div>
-          <div class="clay-skeleton clay-skeleton-pill">
-            <div class="clay-skeleton-badge"></div>
-            <div class="clay-skeleton" style="width: 72%; height: 1rem; border-radius: var(--radius-xs);"></div>
-          </div>
-          <div class="clay-skeleton clay-skeleton-pill">
-            <div class="clay-skeleton-badge"></div>
-            <div class="clay-skeleton" style="width: 58%; height: 1rem; border-radius: var(--radius-xs);"></div>
-          </div>
-          <div class="clay-skeleton clay-skeleton-pill">
-            <div class="clay-skeleton-badge"></div>
-            <div class="clay-skeleton" style="width: 84%; height: 1rem; border-radius: var(--radius-xs);"></div>
-          </div>
-          <div class="clay-skeleton clay-skeleton-pill">
-            <div class="clay-skeleton-badge"></div>
-            <div class="clay-skeleton" style="width: 62%; height: 1rem; border-radius: var(--radius-xs);"></div>
-          </div>
-        </div>
-
-        <div class="quiz-grid" id="quiz-grid-content">
           <div class="quiz-main">
             <div class="quiz-head">
               <div class="progress"><span id="progress-text">Question 1</span></div>
@@ -297,9 +295,9 @@
       </section>
 
       <!-- Results Screen -->
-      <section id="screen-results" class="screen">
+      <section id="screen-results" class="screen loading-stage">
         <!-- Results Screen Skeleton Loader -->
-        <div id="results-skeleton" class="clay-card clay-skeleton-card" style="display:none;" aria-busy="true" aria-label="Calculating final results and compiling scripture review">
+        <div id="results-skeleton" class="clay-card clay-skeleton-card stage-skeleton" hidden aria-hidden="true">
           <div class="clay-skeleton clay-skeleton-text" style="width: 50%; height: 1.5rem; margin: 0 auto 12px; border-radius: var(--radius-sm);"></div>
           <div class="clay-skeleton clay-skeleton-text" style="width: 75%; height: 1rem; margin: 0 auto 24px;"></div>
           <div class="clay-skeleton" style="width: 140px; height: 56px; border-radius: var(--radius-pill); margin: 0 auto 28px;"></div>

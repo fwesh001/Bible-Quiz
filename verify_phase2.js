@@ -64,7 +64,7 @@ try {
   assert(css.includes('.clay-clue-card'), 'CSS rule .clay-clue-card exists with clue-enter animation');
   assert(css.includes('contain: layout style'), 'Screens enforce CSS containment: layout style');
   assert(css.includes('@media (min-width: 768px)'), 'Tablet breakpoint @media (min-width: 768px) is implemented');
-  assert(css.includes('grid-template-columns: 1fr 200px'), 'Tablet quiz grid implements 2-column layout with 200px sidebar');
+  assert(css.includes('grid-template-columns: minmax(0, 1fr) 200px'), 'Tablet quiz grid implements 2-column layout with 200px sidebar');
   assert(css.includes('@media (min-width: 1200px)'), 'Desktop breakpoint @media (min-width: 1200px) is implemented');
   assert(css.includes('max-width: 1040px'), 'Desktop container enforces max-width: 1040px centered stage');
 } catch (e) {
@@ -87,12 +87,14 @@ try {
   assert(js.includes('quizNavRibbon: document.getElementById(\'quiz-nav-ribbon\')'), 'els.quizNavRibbon is defined');
   assert(js.includes('resultsSkeleton: document.getElementById(\'results-skeleton\')'), 'els.resultsSkeleton is defined');
   assert(js.includes('inGameSkeleton: document.getElementById(\'in-game-skeleton\')'), 'els.inGameSkeleton is defined');
-  assert(js.includes('scrollIntoView({ behavior: \'smooth\''), 'updateNavigator smoothly scrolls active ribbon pill');
+  assert(js.includes('ribbon.scrollTo({ left: center'), 'updateNavigator smoothly scrolls active ribbon pill');
   assert(js.includes('quiz-nav-pill'), 'buildNavigator creates .quiz-nav-pill buttons for mobile ribbon');
   assert(js.includes('clay-eliminated'), 'renderQuestion restores .clay-eliminated state for 50/50 hint');
   assert(js.includes('clayClueCard'), 'renderQuestion manages .clayClueCard display state');
   assert(js.includes('showResults()'), 'showResults function exists');
-  assert(js.includes('resultsSkeleton.style.display = \'none\''), 'showResults smoothly transitions skeleton to results');
+  assert(js.includes('setStageLoading(els.liveSkeleton, true)') && js.includes('setStageLoading(els.liveSkeleton, false)'), 'Live question loading uses a bounded placeholder');
+  assert(js.includes('setStageLoading(els.inGameSkeleton, showPlaceholder)'), 'Question changes use a loading placeholder');
+  assert(js.includes('setStageLoading(els.resultsSkeleton, false)'), 'showResults smoothly transitions skeleton to results');
 } catch (e) {
   errors.push(`Error reading script.js: ${e.message}`);
 }
@@ -106,7 +108,7 @@ if (errors.length > 0) {
   errors.forEach((err, idx) => console.error(`${idx + 1}. ${err}`));
   process.exit(1);
 } else {
-  console.log('\n>>> All Phase 2 criteria successfully verified! Ready to proceed. <<<');
+  console.log('\n>>> Phase 2 source checks passed. Run the browser acceptance checks as well. <<<');
   process.exit(0);
 }
 
