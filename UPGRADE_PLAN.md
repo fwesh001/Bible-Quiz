@@ -1872,6 +1872,10 @@ Run `node verify_phase3_hints.js` and `python verify_phase3_hints_browser.py` (P
 
 ### 5.4 Phase 4: Advanced Settings, Audio Routing & Storage Schema v2
 
+**Implementation note:** The preferences and migration live in `settings.js`; the Web Audio graph lives in `audio.js`. Settings apply to the next round, except theme and sound, which apply immediately. Zen disables both countdowns. Missed-question practice is always Zen and doesn't alter official stats or earn badges. The BGM bus is reserved for future ambient audio; no music plays. The legacy high-score and achievement keys remain intact.
+
+Verify with `node verify_phase4.js` and `python verify_phase4_browser.py` (Playwright/Chromium).
+
 #### 5.4.1 Objective
 Construct the multi-node Web Audio graph, build the settings drawer with volume and timer controls, implement Zen mode, and deploy the idempotent LocalStorage Schema v2 migration engine.
 

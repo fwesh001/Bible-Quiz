@@ -87,36 +87,9 @@ function randomizeOptionsForQuestions(questions, seed) {
 }
 
 // ========================
-// Audio (WebAudio beeps)
-// ========================
-let audioCtx;
-function initAudio() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
-
-function playTone(freq, durationMs, type = 'sine', volume = 0.04) {
-  if (!audioCtx) return;
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.type = type;
-  osc.frequency.value = freq;
-  gain.gain.value = volume;
-  osc.connect(gain).connect(audioCtx.destination);
-  osc.start();
-  setTimeout(() => { osc.stop(); }, durationMs);
-}
-function playCorrect() {
-  if (!audioCtx) return;
-  const now = audioCtx.currentTime;
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.type = 'triangle';
-  osc.frequency.setValueAtTime(440, now);
-  osc.frequency.linearRampToValueAtTime(660, now + 0.18);
-  gain.gain.value = 0.06;
-  osc.connect(gain).connect(audioCtx.destination);
-  osc.start();
-  osc.stop(now + 0.2);
-}
-function playWrong() { playTone(180, 180, 'sawtooth', 0.06); }
+// Preferences are available without sound or persistent browser storage.
+SettingsManager.migrateIfNeeded();
+let preferences = SettingsManager.loadSettings();
 
 // ========================
 // Game State
@@ -136,11 +109,12 @@ const state = {
   hintsClueRemaining: 0,
   timerEnabled: true,
   roundTimerEnabled: true,
-  timeLimit: 15,
-  timeLeft: 15,
-  timerId: null,
+  zen: false,
+  hintsAllowed: true,
+  recordedResults: false,
+  practiceQuestions: [],
   accepting: true,
-  mode: 'normal', // 'normal' | 'daily'
+  mode: 'normal', // 'normal' | 'daily' | 'practice'
   category: 'All',
   difficulty: 'All',
   bookmarks: [] // list of question objects or IDs
@@ -150,17 +124,11 @@ const state = {
 // Local Storage
 // ========================
 const STORAGE_KEYS = {
-  HIGH: 'bibleQuizHighScore',
-  ACH: 'bibleQuizAchievements',
   BOOKMARKS: 'bibleQuizBookmarks'
 };
 
 
-function loadHigh() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.HIGH)) || { bestScore: 0, bestAccuracy: 0, bestStreak: 0 }; }
-  catch { return { bestScore: 0, bestAccuracy: 0, bestStreak: 0 }; }
-}
-function saveHigh(obj) { localStorage.setItem(STORAGE_KEYS.HIGH, JSON.stringify(obj)); }
+function loadHigh() { return SettingsManager.loadStats(); }
 
 // ========================
 // Toast helper
@@ -185,17 +153,11 @@ function showToast(message, type = 'info', timeout = 3500) {
   }
 }
 
-function loadAch() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.ACH)) || {}; }
-  catch { return {}; }
-}
-function saveAch(obj) { localStorage.setItem(STORAGE_KEYS.ACH, JSON.stringify(obj)); }
-
 function loadBookmarks() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.BOOKMARKS)) || []; }
   catch { return []; }
 }
-function saveBookmarks(arr) { localStorage.setItem(STORAGE_KEYS.BOOKMARKS, JSON.stringify(arr)); }
+function saveBookmarks(arr) { try { localStorage.setItem(STORAGE_KEYS.BOOKMARKS, JSON.stringify(arr)); } catch {} }
 
 
 // ========================
@@ -341,14 +303,20 @@ let questionTimeLeft = 20;
 let questionRevealTimer;
 let nextQuestionTimer;
 
-function startQuiz(mode = 'normal') {
-  initAudio();
+function startQuiz(mode = 'normal', practiceQuestions = state.practiceQuestions) {
+  AudioController.unlock();
+  if (mode !== 'practice') saveWelcomePreferences();
+  if (mode === 'practice' && !practiceQuestions.length) return;
   state.mode = mode;
   state.category = els.category.value;
   state.difficulty = els.difficulty ? els.difficulty.value : 'All';
-  state.roundTimerEnabled = typeof state.roundTimerEnabled === 'boolean' ? state.roundTimerEnabled : true;
-  state.timerEnabled = typeof state.timerEnabled === 'boolean' ? state.timerEnabled : true;
-  state.timeLeft = state.timeLimit;
+  const gameplay = preferences.gameplay;
+  state.zen = mode === 'practice' || gameplay.questionTimerDuration === 0;
+  state.timerEnabled = !state.zen && gameplay.questionTimerEnabled;
+  state.roundTimerEnabled = !state.zen && gameplay.roundTimerEnabled && gameplay.roundTimerDuration > 0;
+  state.hintsAllowed = gameplay.hintsAllowed;
+  state.practiceQuestions = mode === 'practice' ? practiceQuestions.slice() : [];
+  state.recordedResults = false;
   state.index = 0;
   state.score = 0;
   state.correctCount = 0;
@@ -362,21 +330,12 @@ function startQuiz(mode = 'normal') {
   state.bookmarks = []; // Start with empty bookmarks for new session
 
 
-  // Set round and per-question timer from user input
-  // Get round time from input (in minutes), default 3
-  let roundTimeMinutes = 3;
-  if (els.roundTimeInput && els.roundTimeInput.value) {
-    roundTimeMinutes = Math.max(1, Math.min(30, parseInt(els.roundTimeInput.value, 10) || 3));
-  }
-  roundTimeTotal = roundTimeMinutes * 60;
+  roundTimeTotal = gameplay.roundTimerDuration;
   roundTimeLeft = roundTimeTotal;
-  questionTimeTotal = Math.max(5, Math.min(60, parseInt(els.questionTimeInput?.value, 10) || 20));
+  questionTimeTotal = gameplay.questionTimerDuration;
   questionTimeLeft = questionTimeTotal;
-  if (els.questionTimerLabel) {
-    els.questionTimerLabel.textContent = state.timerEnabled ? `${questionTimeTotal}s` : 'OFF';
-  }
-  clearInterval(roundTimer);
-  clearInterval(questionTimer);
+  stopRoundTimer();
+  stopQuestionTimer();
 
   let pool = quizQuestionBank;
   if (state.mode === 'normal') {
@@ -396,32 +355,30 @@ function startQuiz(mode = 'normal') {
     }
   }
 
-  if (state.mode === 'daily') {
+  if (state.mode === 'practice') {
+    state.questions = randomizeOptionsForQuestions(state.practiceQuestions);
+  } else if (state.mode === 'daily') {
     const today = new Date();
     const seed = parseInt(`${today.getFullYear()}${(today.getMonth() + 1).toString().padStart(2, '0')}${today.getDate().toString().padStart(2, '0')}`);
     // Pick questions deterministically and also shuffle options deterministically
     const picked = seededPick(quizQuestionBank, 5, seed);
     state.questions = randomizeOptionsForQuestions(picked, seed);
   } else {
-    // Determine requested number of questions (default 10, max 50)
-    let requested = 10;
-    if (els.numQuestions && typeof els.numQuestions.value !== 'undefined') {
-      const n = parseInt(els.numQuestions.value, 10);
-      if (!isNaN(n)) requested = n;
-    }
-    requested = Math.max(1, Math.min(100, requested));
-    const count = Math.min(requested, pool.length);
+    const count = Math.min(gameplay.numQuestions, pool.length);
     // Shuffle question order randomly, then randomize options randomly
     const picked = shuffle(pool).slice(0, count);
     state.questions = randomizeOptionsForQuestions(picked);
   }
 
-  state.hintsFiftyRemaining = state.questions.length <= 5 ? 1 : 2;
-  state.hintsClueRemaining = 1;
+  if (!state.questions.length) {
+    showToast('No questions are available for this selection.', 'warn');
+    return;
+  }
+  state.hintsFiftyRemaining = !state.hintsAllowed ? 0 : state.questions.length <= 5 ? 1 : 2;
+  state.hintsClueRemaining = state.hintsAllowed ? 1 : 0;
   showScreen('quiz');
   buildNavigator();
   renderQuestion();
-  updateTimerUI();
   startRoundTimer();
 }
 
@@ -441,9 +398,9 @@ function startRoundTimer() {
   // Reset round timer bar
   updateRoundTimerBar();
   clearInterval(roundTimer);
+  const deadline = performance.now() + roundTimeTotal * 1000;
   roundTimer = setInterval(() => {
-    roundTimeLeft -= 0.2;
-    if (roundTimeLeft < 0) roundTimeLeft = 0;
+    roundTimeLeft = Math.max(0, (deadline - performance.now()) / 1000);
     updateRoundTimerBar();
     if (roundTimeLeft <= 0) {
       clearInterval(roundTimer);
@@ -467,11 +424,6 @@ function updateRoundTimerBar() {
   const min = Math.floor(roundTimeLeft / 60);
   const sec = Math.floor(roundTimeLeft % 60);
   els.roundTimerLabel.textContent = `${min}:${sec.toString().padStart(2, '0')}`;
-}
-
-// No dynamic question time, use user input
-function getDynamicQuestionTime() {
-  return questionTimeTotal;
 }
 
 function buildNavigator() {
@@ -580,7 +532,10 @@ function updateHintButtonsUI(q = state.questions[state.index]) {
     els.hintClueLabel.textContent = q?.clueRevealed ? 'Clue shown' : !hasClue ? 'No scripture clue'
       : `Clue (${state.hintsClueRemaining} left)`;
   }
+  const bar = document.getElementById('hint-controls-bar');
+  if (bar) bar.hidden = !state.hintsAllowed;
   if (els.hintPointsNote) {
+    els.hintPointsNote.hidden = !state.hintsAllowed;
     const points = q?.scoreMultiplier ?? 1;
     const explanation = points < 1 ? `This question: ${points * 100}% of base points.` : '50/50: half points. Clue: 75% points.';
     if (els.hintPointsNote.textContent !== explanation) els.hintPointsNote.textContent = explanation;
@@ -614,6 +569,7 @@ function applyFiftyFifty() {
   state.hintsFiftyRemaining--;
   renderEliminatedOptions(q);
   updateHintButtonsUI(q);
+  AudioController.fifty();
 }
 
 function revealScriptureClue() {
@@ -627,6 +583,7 @@ function revealScriptureClue() {
   state.hintsClueRemaining--;
   renderScriptureClue(q);
   updateHintButtonsUI(q);
+  AudioController.clue();
 }
 
 function renderQuestion(transition = false) {
@@ -651,7 +608,8 @@ function renderQuestion(transition = false) {
   // Keep hints bound to the shuffled question instance on both navigators.
   renderEliminatedOptions(q);
   renderScriptureClue(q);
-  els.progress.textContent = `Question ${state.index + 1} of ${state.questions.length}`;
+  const label = state.mode === 'practice' ? 'Practice question' : 'Question';
+  els.progress.textContent = `${label} ${state.index + 1} of ${state.questions.length}`;
 
   els.feedback.classList.remove('show');
   els.ref.textContent = '';
@@ -692,6 +650,9 @@ function renderQuestion(transition = false) {
   updateNavigator();
 
   // Per-question timer logic (circular)
+  const chip = document.getElementById('question-timer-chip');
+  const icon = chip?.querySelector('use');
+  icon?.setAttribute('href', state.zen ? '#icon-scroll' : '#icon-timer');
   if (state.timerEnabled) {
     startQuestionTimerCircle();
   } else {
@@ -701,7 +662,7 @@ function renderQuestion(transition = false) {
       els.questionTimerArc.setAttribute('stroke', '#22c55e');
     }
     if (els.questionTimerLabel) {
-      els.questionTimerLabel.textContent = 'OFF';
+      els.questionTimerLabel.textContent = state.zen ? 'Zen' : 'OFF';
     }
   }
 
@@ -710,52 +671,26 @@ function renderQuestion(transition = false) {
 }
 
 
-// Per-question timer (circular)
+// Use elapsed time, not callback counts; throttled tabs cannot speed up the clock.
 function startQuestionTimerCircle() {
   stopQuestionTimer();
   questionTimeLeft = questionTimeTotal;
+  const deadline = performance.now() + questionTimeTotal * 1000;
+  let warned = 6;
   updateQuestionTimerCircle();
   questionTimer = setInterval(() => {
-    questionTimeLeft -= 0.2;
-    if (questionTimeLeft < 0) questionTimeLeft = 0;
+    questionTimeLeft = Math.max(0, (deadline - performance.now()) / 1000);
     updateQuestionTimerCircle();
+    const seconds = Math.ceil(questionTimeLeft);
+    if (seconds > 0 && seconds <= 5 && seconds < warned) {
+      warned = seconds;
+      AudioController.tick();
+    }
     if (questionTimeLeft <= 0) {
       stopQuestionTimer();
       handleAnswerTimeout();
     }
   }, 150);
-}
-
-function updateQuestionTimerCircle() {
-  if (!els.questionTimerArc || !els.questionTimerLabel) return;
-  const pct = Math.max(0, questionTimeLeft / questionTimeTotal);
-  // SVG circle: circumference = 2 * PI * r = 2*PI*20 = ~125.66
-  const CIRC = 125.66;
-  els.questionTimerArc.setAttribute('stroke-dasharray', CIRC);
-  // Animate clockwise: pct=1 is full, pct=0 is empty (clockwise)
-  els.questionTimerArc.setAttribute('stroke-dashoffset', (CIRC * (1 - pct)).toFixed(2));
-  // Color: green > yellow > red
-  let color = '#22c55e';
-  if (pct <= 0.2) color = '#ef4444';
-  else if (pct <= 0.4) color = '#facc15';
-  els.questionTimerArc.setAttribute('stroke', color);
-  els.questionTimerLabel.textContent = `${Math.ceil(questionTimeLeft)}s`;
-}
-
-function startQuestionTimer() {
-  stopQuestionTimer();
-  questionTimeTotal = getDynamicQuestionTime();
-  questionTimeLeft = questionTimeTotal;
-  updateQuestionTimerCircle();
-  questionTimer = setInterval(() => {
-    questionTimeLeft -= 0.2;
-    if (questionTimeLeft < 0) questionTimeLeft = 0;
-    updateQuestionTimerCircle();
-    if (questionTimeLeft <= 0) {
-      stopQuestionTimer();
-      handleAnswerTimeout();
-    }
-  }, 200);
 }
 
 function stopQuestionTimer() {
@@ -797,10 +732,6 @@ function stopRoundTimer() {
     roundTimer = null;
   }
 }
-
-// (Legacy timer functions kept for fallback, but not used)
-function startTimer() { }
-function stopTimer() { stopQuestionTimer(); }
 
 function handleAnswerTimeout() {
   if (els.modalSubmit?.classList.contains('show')) showSubmitModal(false);
@@ -846,10 +777,11 @@ function showAnswer(chosenIndex) {
     if (state.streak === 3) { state.score += 1; state.bonuses3++; }
     if (state.streak === 5) { state.score += 2; state.bonuses5++; }
     state.longestStreak = Math.max(state.longestStreak, state.streak);
-    playCorrect();
+    AudioController.correct();
   } else {
     state.streak = 0;
-    playWrong();
+    state.missed.push(q);
+    AudioController.wrong();
   }
 
   // Show inline fact and reference under the question
@@ -912,18 +844,26 @@ function renderResults() {
     els.encouragement.title = msg.ref;
   }
 
-  // Save highs
-  const high = loadHigh();
-  const newHigh = {
-    bestScore: Math.max(high.bestScore || 0, state.score),
-    bestAccuracy: Math.max(high.bestAccuracy || 0, accuracy),
-    bestStreak: Math.max(high.bestStreak || 0, state.longestStreak)
-  };
-  saveHigh(newHigh);
+  const practiceButton = document.getElementById('btn-practice-missed');
+  if (practiceButton) practiceButton.hidden = state.missed.length === 0;
 
-  // Achievements
-  const earned = evaluateAchievements(accuracy);
-  renderAchievements(earned);
+  // Practice doesn't farm achievements, high scores, or official quiz totals.
+  if (state.mode !== 'practice' && !state.recordedResults) {
+    const high = loadHigh();
+    SettingsManager.saveStats({
+      ...high,
+      bestScore: Math.max(high.bestScore || 0, state.score),
+      bestAccuracy: Math.max(high.bestAccuracy || 0, accuracy),
+      bestStreak: Math.max(high.bestStreak || 0, state.longestStreak),
+      totalQuizzesPlayed: high.totalQuizzesPlayed + 1,
+      totalQuestionsAnswered: high.totalQuestionsAnswered + state.answered,
+      totalCorrectAnswers: high.totalCorrectAnswers + state.correctCount,
+      dailyChallengesCompleted: high.dailyChallengesCompleted + (state.mode === 'daily' ? 1 : 0),
+      lastPlayedDate: new Date().toISOString()
+    });
+    state.recordedResults = true;
+  }
+  renderAchievements(evaluateAchievements(accuracy, state.mode !== 'practice'));
 
   // Full question review list
   if (els.questionReviewList) {
@@ -977,17 +917,18 @@ function encouragementFor(accuracy) {
   return { text: '“.”', ref: '.' };
 }
 
-function evaluateAchievements(accuracy) {
-  const ach = loadAch();
+function evaluateAchievements(accuracy, record = true) {
+  const ach = SettingsManager.loadAchievements();
   const earned = [];
 
   function gain(key, title, desc) {
-    const was = !!ach[key];
-    if (!was) ach[key] = true;
+    if (!record) return present(key, title, desc);
+    ach[key] = { id: key, title, description: desc, earned: true,
+      earnedAt: ach[key]?.earned ? ach[key].earnedAt ?? null : new Date().toISOString() };
     earned.push({ key, title, desc, earned: true });
   }
   function present(key, title, desc) {
-    earned.push({ key, title, desc, earned: !!ach[key] });
+    earned.push({ key, title, desc, earned: ach[key]?.earned === true });
   }
 
   // Always present these, mark earned if satisfied
@@ -999,10 +940,9 @@ function evaluateAchievements(accuracy) {
   const enoughQs = state.questions.length >= 8;
   const selectedCategory = normalizeScriptureCategory(state.category);
   for (const [key, category] of [
-    ['ot_expert', SCRIPTURE_CATEGORIES.HEBREW],
-    ['nt_expert', SCRIPTURE_CATEGORIES.GREEK]
+    ['hebrew_expert', SCRIPTURE_CATEGORIES.HEBREW],
+    ['greek_expert', SCRIPTURE_CATEGORIES.GREEK]
   ]) {
-    // Keep storage keys stable until the Phase 4 migration.
     const inCategory = state.mode === 'daily'
       ? state.questions.every(q => normalizeScriptureCategory(q.category) === category)
       : selectedCategory === category;
@@ -1016,7 +956,7 @@ function evaluateAchievements(accuracy) {
   if (state.mode === 'daily') gain('daily_challenger', 'Daily Challenger', 'Complete a Daily Challenge');
   else present('daily_challenger', 'Daily Challenger', 'Complete a Daily Challenge');
 
-  saveAch(ach);
+  if (record) SettingsManager.saveAchievements(ach);
   return earned;
 }
 
@@ -1043,9 +983,6 @@ function updateWelcomeStats() {
   els.bestAcc.textContent = ((high.bestAccuracy || 0) + '%');
   els.bestStreak.textContent = high.bestStreak || 0;
 }
-
-// updateTimerUI is now a no-op, as timer updates are handled by updateRoundTimerBar and updateQuestionTimerCircle
-function updateTimerUI() { }
 
 function showSubmitModal(show) {
   if (!els.modalSubmit) return;
@@ -1110,7 +1047,10 @@ els.opts.forEach(btn => {
 });
 
 els.restart.addEventListener('click', () => startQuiz(state.mode));
-els.home.addEventListener('click', () => { stopTimer(); showScreen('welcome'); });
+els.home.addEventListener('click', () => { stopQuestionTimer(); stopRoundTimer(); showScreen('welcome'); });
+document.getElementById('btn-practice-missed')?.addEventListener('click', () => {
+  startQuiz('practice', state.missed);
+});
 
 // Modal events
 if (els.modalSubmitCancel) {
@@ -1132,107 +1072,146 @@ if (els.modalSubmitConfirm) {
 
 const sidebar = document.getElementById('sidebar');
 const sidebarToggleBtn = document.getElementById('sidebar-toggle');
-const toggleMuteBtn = document.getElementById('toggle-mute-btn');
-const toggleDarkmodeBtn = document.getElementById('toggle-darkmode');
+const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+const closeSidebarBtn = document.getElementById('btn-close-sidebar');
 
-let isMuted = false;
-let isDark = false;
-
-// Helper to globally mute/unmute audio
-function setMute(mute) {
-  isMuted = mute;
-  if (window.audioCtx) {
-    try {
-      if (isMuted) {
-        window.audioCtx.suspend();
-      } else {
-        window.audioCtx.resume();
-      }
-    } catch (e) {
-      console.error('Audio mute error:', e);
-    }
-  }
+function showSettings(open, restoreFocus = true) {
+  sidebarToggleBtn.setAttribute('aria-expanded', String(open));
+  if (!open && restoreFocus) sidebarToggleBtn.focus();
+  sidebar.classList.toggle('active', open);
+  sidebarBackdrop.classList.toggle('active', open);
+  sidebar.inert = !open;
+  sidebar.setAttribute('aria-hidden', String(!open));
+  if (open) requestAnimationFrame(() => { if (!sidebar.inert) closeSidebarBtn.focus(); });
 }
-
-// Patch playCorrect and playWrong to respect mute
-const origPlayCorrect = playCorrect;
-const origPlayWrong = playWrong;
-playCorrect = function () { if (!isMuted) origPlayCorrect(); };
-playWrong = function () { if (!isMuted) origPlayWrong(); };
-
-// Open/close sidebar
-sidebarToggleBtn.addEventListener('click', () => {
-  sidebar.classList.toggle('active');
-});
-
-// Close sidebar when clicking outside
-document.addEventListener('click', (e) => {
-  if (!sidebar.contains(e.target) && !sidebarToggleBtn.contains(e.target)) {
-    sidebar.classList.remove('active');
+sidebarToggleBtn.addEventListener('click', () => { AudioController.unlock(); showSettings(true); });
+sidebarBackdrop.addEventListener('click', () => showSettings(false));
+closeSidebarBtn.addEventListener('click', () => showSettings(false));
+sidebar.addEventListener('keydown', event => {
+  if (event.key === 'Escape') { showSettings(false); return; }
+  if (event.key !== 'Tab') return;
+  const controls = [...sidebar.querySelectorAll('button, select, input')].filter(el => !el.disabled);
+  if (event.shiftKey && document.activeElement === controls[0]) {
+    event.preventDefault();
+    controls.at(-1).focus();
+  } else if (!event.shiftKey && document.activeElement === controls.at(-1)) {
+    event.preventDefault();
+    controls[0].focus();
   }
 });
 
-// ===== Mute toggle =====
-toggleMuteBtn.addEventListener('click', () => {
-  try {
-    setMute(!isMuted);
-    toggleMuteBtn.textContent = isMuted ? '🔊 Unmute' : '🔇 Mute';
-    console.log('Mute toggled:', isMuted);
-  } catch (e) {
-    console.error('Mute toggle error:', e);
-  }
-});
-
-// ===== Dark mode toggle =====
-toggleDarkmodeBtn.addEventListener('click', () => {
-  try {
-    isDark = !isDark;
-    document.body.classList.toggle('dark-mode', isDark);
-    document.body.classList.toggle('dark', isDark);
-    toggleDarkmodeBtn.textContent = isDark ? '🔆 Light Mode' : '🌙 Dark Mode';
-    console.log('Dark mode toggled:', isDark);
-  } catch (e) {
-    console.error('Dark mode toggle error:', e);
-  }
-});
-
-// Timer toggle button logic
 const roundTimerBtn = document.getElementById('enable-round-timer-btn');
 const timerBtn = document.getElementById('enable-timer-btn');
+const themeMedia = window.matchMedia('(prefers-color-scheme: dark)');
+const controls = {
+  theme: $('#setting-theme'), volume: $('#setting-volume'), volumeValue: $('#setting-volume-value'),
+  mute: $('#setting-mute'), sfx: $('#setting-sfx'), qTimer: $('#setting-q-timer'),
+  roundTimer: $('#setting-round-timer'), hints: $('#setting-hints')
+};
+const categoryValues = { all: 'All', hebrew: SCRIPTURE_CATEGORIES.HEBREW, greek: SCRIPTURE_CATEGORIES.GREEK };
+const preset = (values, value) => values.includes(value) ? String(value) : 'custom';
 
-function syncTimerButtons() {
-  if (roundTimerBtn) {
-    roundTimerBtn.textContent = state.roundTimerEnabled ? 'Round Timer: ON' : 'Round Timer: OFF';
-    roundTimerBtn.classList.toggle('active', state.roundTimerEnabled);
-  }
-  if (timerBtn) {
-    timerBtn.textContent = state.timerEnabled ? 'Question Timer: ON' : 'Question Timer: OFF';
-    timerBtn.classList.toggle('active', state.timerEnabled);
-  }
+function applyTheme() {
+  const dark = preferences.theme === 'dark' || (preferences.theme === 'system' && themeMedia.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.body.classList.toggle('dark-mode', dark);
+  document.body.classList.toggle('dark', dark);
+}
+themeMedia.addEventListener?.('change', applyTheme);
+
+function syncSettingsControls() {
+  const { gameplay: g, audio } = preferences;
+  controls.theme.value = preferences.theme;
+  controls.volume.value = audio.masterVolume;
+  controls.volumeValue.value = `${audio.masterVolume}%`;
+  controls.mute.checked = audio.masterMuted;
+  controls.sfx.checked = audio.sfxEnabled;
+  controls.hints.checked = g.hintsAllowed;
+  controls.qTimer.value = g.questionTimerDuration === 0 ? '0'
+    : g.questionTimerEnabled ? preset([10, 15, 20, 30], g.questionTimerDuration) : 'off';
+  controls.roundTimer.value = !g.roundTimerEnabled || g.roundTimerDuration === 0
+    ? '0' : preset([60, 180, 300, 600], g.roundTimerDuration);
+
+  const zen = g.questionTimerDuration === 0;
+  timerBtn.textContent = zen ? 'Question Timer: Zen' : g.questionTimerEnabled ? 'Question Timer: ON' : 'Question Timer: OFF';
+  timerBtn.setAttribute('aria-pressed', String(g.questionTimerEnabled && !zen));
+  roundTimerBtn.textContent = zen ? 'Round Timer: Zen' :
+    g.roundTimerEnabled && g.roundTimerDuration > 0 ? 'Round Timer: ON' : 'Round Timer: OFF';
+  roundTimerBtn.setAttribute('aria-pressed', String(!zen && g.roundTimerEnabled && g.roundTimerDuration > 0));
+  roundTimerBtn.disabled = zen;
+  controls.roundTimer.disabled = zen;
 }
 
-if (roundTimerBtn) {
-  state.roundTimerEnabled = true;
-  roundTimerBtn.addEventListener('click', () => {
-    state.roundTimerEnabled = !state.roundTimerEnabled;
-    syncTimerButtons();
-  });
+function syncWelcomeControls() {
+  const g = preferences.gameplay;
+  els.category.value = categoryValues[g.category];
+  els.difficulty.value = g.difficulty === 'all' ? 'All' : g.difficulty;
+  els.numQuestions.value = g.numQuestions;
+  els.questionTimeInput.value = g.questionTimerDuration;
+  els.roundTimeInput.value = g.roundTimerDuration / 60;
 }
 
-if (timerBtn) {
-  // Use els.enableTimerBtn for compatibility with game logic
-  els.enableTimerBtn = timerBtn;
-  state.timerEnabled = true;
-  timerBtn.addEventListener('click', () => {
-    state.timerEnabled = !state.timerEnabled;
-    syncTimerButtons();
-    if (!state.timerEnabled && els.questionTimerLabel) {
-      els.questionTimerLabel.textContent = 'OFF';
-    }
-  });
+function savePreferences(syncWelcome = false) {
+  preferences = SettingsManager.saveSettings(preferences);
+  AudioController.configure(preferences.audio);
+  applyTheme();
+  if (syncWelcome) syncWelcomeControls();
+  syncSettingsControls();
 }
 
-syncTimerButtons();
+function saveWelcomePreferences() {
+  const g = preferences.gameplay;
+  const category = normalizeScriptureCategory(els.category.value);
+  g.category = category === SCRIPTURE_CATEGORIES.HEBREW ? 'hebrew' : category === SCRIPTURE_CATEGORIES.GREEK ? 'greek' : 'all';
+  g.difficulty = els.difficulty.value.toLowerCase();
+  const readNumber = (el, fallback) => el.value.trim() === '' ? fallback : Number(el.value);
+  const questionDuration = readNumber(els.questionTimeInput, g.questionTimerDuration);
+  if (g.questionTimerDuration === 0 && questionDuration > 0) g.questionTimerEnabled = true;
+  g.questionTimerDuration = questionDuration;
+  const roundDuration = readNumber(els.roundTimeInput, g.roundTimerDuration / 60) * 60;
+  if (g.roundTimerDuration === 0 && roundDuration > 0) g.roundTimerEnabled = true;
+  g.roundTimerDuration = roundDuration;
+  g.numQuestions = readNumber(els.numQuestions, g.numQuestions);
+  savePreferences(false);
+}
+
+for (const el of [els.category, els.difficulty, els.numQuestions, els.questionTimeInput, els.roundTimeInput]) {
+  el.addEventListener('change', saveWelcomePreferences);
+}
+controls.theme.addEventListener('change', () => { preferences.theme = controls.theme.value; savePreferences(); });
+controls.volume.addEventListener('input', () => { preferences.audio.masterVolume = Number(controls.volume.value); savePreferences(); });
+controls.mute.addEventListener('change', () => { preferences.audio.masterMuted = controls.mute.checked; savePreferences(); });
+controls.sfx.addEventListener('change', () => { preferences.audio.sfxEnabled = controls.sfx.checked; savePreferences(); });
+controls.hints.addEventListener('change', () => { preferences.gameplay.hintsAllowed = controls.hints.checked; savePreferences(); });
+controls.qTimer.addEventListener('change', () => {
+  const g = preferences.gameplay;
+  if (controls.qTimer.value === 'custom') { showSettings(false); if (screens.welcome.classList.contains('active')) els.questionTimeInput.focus(); return; }
+  g.questionTimerEnabled = controls.qTimer.value !== 'off';
+  if (g.questionTimerEnabled) g.questionTimerDuration = Number(controls.qTimer.value);
+  else if (g.questionTimerDuration === 0) g.questionTimerDuration = 20;
+  savePreferences(true);
+});
+controls.roundTimer.addEventListener('change', () => {
+  const g = preferences.gameplay;
+  if (controls.roundTimer.value === 'custom') { showSettings(false); if (screens.welcome.classList.contains('active')) els.roundTimeInput.focus(); return; }
+  g.roundTimerEnabled = controls.roundTimer.value !== '0';
+  if (g.roundTimerEnabled) g.roundTimerDuration = Number(controls.roundTimer.value);
+  savePreferences(true);
+});
+timerBtn.addEventListener('click', () => {
+  const g = preferences.gameplay;
+  if (g.questionTimerDuration === 0) { g.questionTimerDuration = 20; g.questionTimerEnabled = true; }
+  else g.questionTimerEnabled = !g.questionTimerEnabled;
+  savePreferences(true);
+});
+roundTimerBtn.addEventListener('click', () => {
+  const g = preferences.gameplay;
+  g.roundTimerEnabled = g.roundTimerDuration === 0 || !g.roundTimerEnabled;
+  if (g.roundTimerEnabled && g.roundTimerDuration === 0) g.roundTimerDuration = 180;
+  savePreferences(true);
+});
+savePreferences(true);
+updateWelcomeStats();
 
 // ========================
 // Add question logic
@@ -1312,6 +1291,7 @@ function closeFeedbackModal() {
 
 document.getElementById('addQuestionBtn').addEventListener('click', () => {
   if (!questionModal) return;
+  showSettings(false, false);
   questionModal.style.display = 'block';
   // trigger animated 'show' class
   requestAnimationFrame(() => questionModal.classList.add('show'));
@@ -1320,6 +1300,7 @@ document.getElementById('addQuestionBtn').addEventListener('click', () => {
 if (feedbackBtn) {
   feedbackBtn.addEventListener('click', () => {
     if (!feedbackModal) return;
+    showSettings(false, false);
     if (feedbackContextInput) feedbackContextInput.value = getFeedbackContextText();
     feedbackModal.style.display = 'block';
     requestAnimationFrame(() => feedbackModal.classList.add('show'));
@@ -1466,8 +1447,8 @@ if (adminLoginBtn) {
     if (adminClickCount >= 5) {
       resetAdminClicks();
       // Open the admin login modal and close the sidebar
+      showSettings(false, false);
       showAdminLogin(true);
-      if (sidebar) sidebar.classList.remove('active');
     }
   });
 }

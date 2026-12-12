@@ -1977,3 +1977,91 @@ body.dark-mode .sidebar {
   font-style: italic;
   font-weight: 500;
 }
+/* Phase 4: settings and untimed practice. */
+.sidebar {
+  width: min(360px, 100vw);
+  right: 0;
+  transform: translateX(100%);
+  visibility: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--clay-canvas);
+  color: var(--clay-text-primary);
+  transition: transform 240ms ease, visibility 0s linear 240ms;
+}
+
+.sidebar.active {
+  transform: translateX(0);
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.sidebar-backdrop.active {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.38);
+  z-index: 999;
+}
+
+.sidebar-open-btn[aria-expanded="true"] {
+  z-index: 998;
+}
+
+.sidebar .sidebar-content {
+  margin-top: 1rem;
+}
+
+.settings-group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: var(--clay-border);
+  border-radius: var(--radius-md);
+  background: var(--clay-surface);
+  color: var(--clay-text-primary);
+}
+
+.settings-group legend {
+  padding: 0 5px;
+  font-weight: 700;
+  font-family: var(--font-display);
+}
+
+.settings-group select {
+  min-width: 0;
+  width: 100%;
+}
+
+.settings-group input[type="range"] {
+  width: 100%;
+  accent-color: var(--clay-primary);
+}
+
+#setting-volume-value {
+  float: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.setting-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+
+.setting-switch input {
+  accent-color: var(--clay-primary);
+}
+
+#btn-practice-missed[hidden],
+#question-timer-chip svg[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar { transition: none; }
+}
+
+#hint-controls-bar[hidden],
+#hint-points-note[hidden] { display: none; }

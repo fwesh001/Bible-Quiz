@@ -96,7 +96,7 @@ def exercise(browser, width):
     page.locator("#btn-confirm-submit").click()
     expect(page.locator("#final-score")).to_have_text("0.875")
     expect(page.locator("#final-accuracy")).to_have_text("100%")
-    assert page.evaluate("JSON.parse(localStorage.getItem('bibleQuizHighScore')).bestScore") == 0.875
+    assert page.evaluate("JSON.parse(localStorage.getItem('bible_quiz_stats_v2')).bestScore") == 0.875
 
     page.locator("#btn-restart").click()
     expect(fifty).to_have_text("50/50 (2 left)")

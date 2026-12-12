@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent
 ORIGIN = "https://bible-quiz.test"
 STATIC = {"/": "index.html", **{f"/{name}": name for name in
-          ("style.css", "questions.js", "categories.js", "hints.js", "script.js")}}
+          ("style.css", "questions.js", "categories.js", "hints.js", "settings.js", "audio.js", "script.js")}}
 SKELETONS = ["clay-live-skeleton", "in-game-skeleton", "results-skeleton"]
 QUESTIONS = [
     {"question": f"Test question {i}", "options": ["Correct", "Wrong", "Other", "Alternative"],
