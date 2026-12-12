@@ -79,7 +79,10 @@ function randomizeOptionsForQuestions(questions, seed) {
     const rng = (typeof seed === 'number') ? mulberry32(seed + idx) : null;
     const shuffled = shuffleWithRng(opts, rng);
     const newCorrect = Math.max(0, shuffled.indexOf(correctText));
-    return { ...q, options: shuffled, correct: newCorrect };
+    return {
+      ...q, options: shuffled, correct: newCorrect, userAnswer: undefined,
+      fiftyUsed: false, eliminatedOptions: [], clueRevealed: false, clueText: '', scoreMultiplier: 1
+    };
   });
 }
 
@@ -129,6 +132,8 @@ const state = {
   bonuses3: 0,
   bonuses5: 0,
   missed: [],
+  hintsFiftyRemaining: 0,
+  hintsClueRemaining: 0,
   timerEnabled: true,
   roundTimerEnabled: true,
   timeLimit: 15,
@@ -258,6 +263,7 @@ const els = {
   btnHintClue: document.getElementById('btn-hint-clue'),
   hintFiftyLabel: document.getElementById('hint-fifty-label'),
   hintClueLabel: document.getElementById('hint-clue-label'),
+  hintPointsNote: document.getElementById('hint-points-note'),
   clayClueCard: document.getElementById('clay-clue-card'),
   clayClueText: document.getElementById('clay-clue-text')
 };
@@ -410,6 +416,8 @@ function startQuiz(mode = 'normal') {
     state.questions = randomizeOptionsForQuestions(picked);
   }
 
+  state.hintsFiftyRemaining = state.questions.length <= 5 ? 1 : 2;
+  state.hintsClueRemaining = 1;
   showScreen('quiz');
   buildNavigator();
   renderQuestion();
@@ -555,6 +563,72 @@ function markNav(i, status) {
   }
 }
 
+function canAcceptQuestion(q) {
+  return q && q.userAnswer === undefined && state.accepting && screens.quiz.classList.contains('active')
+    && !els.modalSubmit?.classList.contains('show');
+}
+
+function updateHintButtonsUI(q = state.questions[state.index]) {
+  const canUseHint = canAcceptQuestion(q);
+  if (els.btnHintFifty) {
+    els.btnHintFifty.disabled = !canUseHint || q.fiftyUsed || state.hintsFiftyRemaining <= 0 || !hasFiftyFiftyChoices(q);
+    els.hintFiftyLabel.textContent = q?.fiftyUsed ? '50/50 used' : `50/50 (${state.hintsFiftyRemaining} left)`;
+  }
+  if (els.btnHintClue) {
+    const hasClue = Boolean(getScriptureClue(q));
+    els.btnHintClue.disabled = !canUseHint || q.clueRevealed || state.hintsClueRemaining <= 0 || !hasClue;
+    els.hintClueLabel.textContent = q?.clueRevealed ? 'Clue shown' : !hasClue ? 'No scripture clue'
+      : `Clue (${state.hintsClueRemaining} left)`;
+  }
+  if (els.hintPointsNote) {
+    const points = q?.scoreMultiplier ?? 1;
+    const explanation = points < 1 ? `This question: ${points * 100}% of base points.` : '50/50: half points. Clue: 75% points.';
+    if (els.hintPointsNote.textContent !== explanation) els.hintPointsNote.textContent = explanation;
+  }
+}
+
+function renderEliminatedOptions(q) {
+  if (!q.fiftyUsed || !Array.isArray(q.eliminatedOptions)) return;
+  for (const index of q.eliminatedOptions) {
+    const button = els.opts[index];
+    if (!button) continue;
+    button.classList.add('clay-eliminated');
+    button.disabled = true;
+    button.setAttribute('aria-disabled', 'true');
+  }
+}
+
+function renderScriptureClue(q) {
+  if (!els.clayClueCard || !els.clayClueText) return;
+  els.clayClueCard.hidden = !q.clueRevealed;
+  els.clayClueText.textContent = q.clueRevealed ? q.clueText : '';
+}
+
+function applyFiftyFifty() {
+  const q = state.questions[state.index];
+  if (!canAcceptQuestion(q) || q.fiftyUsed || state.hintsFiftyRemaining <= 0 || !hasFiftyFiftyChoices(q)) return;
+  const wrong = q.options.map((_, index) => index).filter(index => index !== q.correct);
+  q.eliminatedOptions = shuffle(wrong).slice(0, 2);
+  q.fiftyUsed = true;
+  q.scoreMultiplier *= FIFTY_MULTIPLIER;
+  state.hintsFiftyRemaining--;
+  renderEliminatedOptions(q);
+  updateHintButtonsUI(q);
+}
+
+function revealScriptureClue() {
+  const q = state.questions[state.index];
+  if (!canAcceptQuestion(q) || q.clueRevealed || state.hintsClueRemaining <= 0) return;
+  const text = getScriptureClue(q);
+  if (!text) return;
+  q.clueText = text;
+  q.clueRevealed = true;
+  q.scoreMultiplier *= CLUE_MULTIPLIER;
+  state.hintsClueRemaining--;
+  renderScriptureClue(q);
+  updateHintButtonsUI(q);
+}
+
 function renderQuestion(transition = false) {
   clearTimeout(nextQuestionTimer);
   clearTimeout(questionRevealTimer);
@@ -574,27 +648,10 @@ function renderQuestion(transition = false) {
     btn.removeAttribute('aria-disabled');
   });
 
-  // Restore 50/50 eliminated state if already applied to this question
-  if (q.fiftyUsed && Array.isArray(q.eliminatedOptions)) {
-    q.eliminatedOptions.forEach(idx => {
-      if (els.opts[idx]) {
-        els.opts[idx].classList.add('clay-eliminated');
-        els.opts[idx].disabled = true;
-        els.opts[idx].setAttribute('aria-disabled', 'true');
-      }
-    });
-  }
-
-  // Restore or hide scripture clue card
-  if (els.clayClueCard) {
-    if (q.clueRevealed && q.clueText) {
-      els.clayClueCard.style.display = 'block';
-      if (els.clayClueText) els.clayClueText.textContent = q.clueText;
-    } else {
-      els.clayClueCard.style.display = 'none';
-      if (els.clayClueText) els.clayClueText.textContent = '';
-    }
-  }
+  // Keep hints bound to the shuffled question instance on both navigators.
+  renderEliminatedOptions(q);
+  renderScriptureClue(q);
+  els.progress.textContent = `Question ${state.index + 1} of ${state.questions.length}`;
 
   els.feedback.classList.remove('show');
   els.ref.textContent = '';
@@ -612,7 +669,7 @@ function renderQuestion(transition = false) {
   }
 
   // If this question was already answered, lock the options and show feedback
-  if (typeof q.userAnswer !== 'undefined' && q.userAnswer !== null) {
+  if (q.userAnswer !== undefined) {
     const correctIdx = q.correct;
     els.opts.forEach((btn, i) => {
       btn.classList.add('disabled');
@@ -626,11 +683,12 @@ function renderQuestion(transition = false) {
     els.fact.textContent = q.fact || '';
     if (els.fact) els.fact.classList.add('show');
     state.accepting = false;
+    stopQuestionTimer();
+    updateHintButtonsUI(q);
     updateNavigator();
     return;
   }
 
-  els.progress.textContent = `Question ${state.index + 1} of ${state.questions.length}`;
   updateNavigator();
 
   // Per-question timer logic (circular)
@@ -648,6 +706,7 @@ function renderQuestion(transition = false) {
   }
 
   state.accepting = true;
+  updateHintButtonsUI(q);
 }
 
 
@@ -744,21 +803,25 @@ function startTimer() { }
 function stopTimer() { stopQuestionTimer(); }
 
 function handleAnswerTimeout() {
-  if (!state.accepting) return;
-  state.accepting = false;
-  showAnswer(null); // treat as wrong
+  if (els.modalSubmit?.classList.contains('show')) showSubmitModal(false);
+  showAnswer(null); // Timed out: record a miss and lock the question.
 }
 
 function showAnswer(chosenIndex) {
-  stopQuestionTimer();
   const q = state.questions[state.index];
-  const correctIdx = q.correct;
+  if (!canAcceptQuestion(q)) return;
+  if (chosenIndex !== null && (!Number.isInteger(chosenIndex) || chosenIndex < 0
+    || chosenIndex >= q.options.length || q.eliminatedOptions.includes(chosenIndex))) return;
 
-  // Record user's answer for review (null for skipped)
+  state.accepting = false;
+  stopQuestionTimer();
+  const correctIdx = q.correct;
   q.userAnswer = chosenIndex;
+  updateHintButtonsUI(q);
 
   els.opts.forEach((btn, i) => {
     btn.classList.add('disabled');
+    btn.disabled = true;
     if (i === correctIdx) btn.classList.add('correct');
   });
 
@@ -778,7 +841,7 @@ function showAnswer(chosenIndex) {
   state.answered++;
   if (chosenIndex === correctIdx) {
     state.correctCount++;
-    state.score += 1; // base
+    state.score += q.scoreMultiplier; // Base points only; streak bonuses are unchanged.
     state.streak++;
     if (state.streak === 3) { state.score += 1; state.bonuses3++; }
     if (state.streak === 5) { state.score += 2; state.bonuses5++; }
@@ -811,6 +874,8 @@ function nextQuestion() {
 }
 
 function showResults() {
+  state.accepting = false;
+  showSubmitModal(false);
   clearTimeout(nextQuestionTimer);
   clearTimeout(questionRevealTimer);
   setStageLoading(els.inGameSkeleton, false);
@@ -992,6 +1057,7 @@ function showSubmitModal(show) {
     els.modalSubmit.classList.remove('show');
     els.modalSubmit.setAttribute('aria-hidden', 'true');
   }
+  updateHintButtonsUI();
 }
 
 // ========================
@@ -999,6 +1065,8 @@ function showSubmitModal(show) {
 // ========================
 els.start.addEventListener('click', () => startQuiz('normal'));
 els.daily.addEventListener('click', () => startQuiz('daily'));
+els.btnHintFifty?.addEventListener('click', applyFiftyFifty);
+els.btnHintClue?.addEventListener('click', revealScriptureClue);
 
 if (els.submitDuring) {
   els.submitDuring.addEventListener('click', () => {
@@ -1012,7 +1080,7 @@ if (els.submitDuring) {
 
 // Skip current question (does not affect score or accuracy; breaks streak)
 els.skip.addEventListener('click', () => {
-  if (!state.accepting) return;
+  if (!canAcceptQuestion(state.questions[state.index])) return;
   state.accepting = false;
   stopQuestionTimer();
   const isLast = state.index === state.questions.length - 1;
@@ -1037,11 +1105,7 @@ if (els.btnBookmarkCurrent) {
 
 els.opts.forEach(btn => {
   btn.addEventListener('click', () => {
-    if (!state.accepting) return;
-    state.accepting = false;
-    stopQuestionTimer();
-    const idx = parseInt(btn.dataset.index, 10);
-    showAnswer(idx);
+    showAnswer(Number(btn.dataset.index));
   });
 });
 
@@ -1051,9 +1115,9 @@ els.home.addEventListener('click', () => { stopTimer(); showScreen('welcome'); }
 // Modal events
 if (els.modalSubmitCancel) {
   els.modalSubmitCancel.addEventListener('click', () => {
+    // Cancelling submission must not reopen a scored or timed-out question.
+    state.accepting = state.questions[state.index]?.userAnswer === undefined;
     showSubmitModal(false);
-    // allow user to continue; keep accepting true and timer off until user chooses
-    state.accepting = true;
   });
 }
 if (els.modalSubmitConfirm) {

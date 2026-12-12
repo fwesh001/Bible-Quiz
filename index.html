@@ -249,18 +249,20 @@
 
             <!-- In-Game Hints Bar -->
             <div class="hint-controls-bar" id="hint-controls-bar">
-              <button id="btn-hint-fifty" type="button" class="clay-hint-btn" title="Eliminate two incorrect choices">
+              <button id="btn-hint-fifty" type="button" class="clay-hint-btn" title="Eliminate two incorrect choices for half base points">
                 <svg class="clay-icon"><use href="#icon-fifty-fifty"/></svg>
                 <span id="hint-fifty-label">50/50 (1 left)</span>
               </button>
-              <button id="btn-hint-clue" type="button" class="clay-hint-btn" title="Reveal Scripture Verse Clue">
+              <button id="btn-hint-clue" type="button" class="clay-hint-btn" title="Reveal a Scripture Clue for 75% of base points">
                 <svg class="clay-icon"><use href="#icon-oil-lamp"/></svg>
-                <span id="hint-clue-label">Scripture Clue</span>
+                <span id="hint-clue-label">Clue (1 left)</span>
               </button>
             </div>
 
+            <p id="hint-points-note" class="subtitle" role="status">50/50: half points. Clue: 75% points.</p>
+
             <!-- Scripture Clue Card (hidden by default) -->
-            <div id="clay-clue-card" class="clay-clue-card" style="display:none;" aria-live="polite">
+            <div id="clay-clue-card" class="clay-clue-card" hidden aria-live="polite">
               <div class="clay-clue-header">
                 <svg class="clay-icon" style="color:var(--clay-amber)"><use href="#icon-oil-lamp"/></svg>
                 <strong>Scripture Clue</strong>
@@ -481,6 +483,7 @@
 
   <script src="questions.js"></script>
   <script src="categories.js"></script>
+  <script src="hints.js"></script>
   <script src="script.js"></script>
 
   <!-- Admin Login Modal (moved into sidebar) -->
