@@ -373,26 +373,20 @@ function startQuiz(mode = 'normal') {
   clearInterval(questionTimer);
 
   let pool = quizQuestionBank;
-  if (state.mode === 'normal' && state.category !== 'All') {
-    const sel = (state.category || '').toLowerCase();
-    pool = pool.filter(q => ((q.category || '').toLowerCase() === sel));
-  }
-  // Apply difficulty filter: default questions without a difficulty are treated as NORMAL
   if (state.mode === 'normal') {
-    const diffSel = (state.difficulty || 'All').toLowerCase();
-    if (diffSel !== 'all') {
-      pool = pool.filter(q => (String(q.difficulty || 'NORMAL').toLowerCase() === diffSel));
-    }
-  }
-  // Fallback if no questions match
-  if (state.mode === 'normal' && pool.length === 0) {
-    showToast('No questions match the selected Category and Difficulty. Showing all difficulties instead.', 'warn', 4500);
-    state.difficulty = 'All';
-    if (els.difficulty) els.difficulty.value = 'All';
-    pool = quizQuestionBank;
-    if (state.category !== 'All') {
-      const sel = (state.category || '').toLowerCase();
-      pool = pool.filter(q => ((q.category || '').toLowerCase() === sel));
+    const category = normalizeScriptureCategory(state.category);
+    const categoryPool = category === SCRIPTURE_CATEGORIES.ALL
+      ? quizQuestionBank
+      : quizQuestionBank.filter(q => category && normalizeScriptureCategory(q.category) === category);
+    const difficulty = (state.difficulty || 'All').toUpperCase();
+    pool = difficulty === 'ALL'
+      ? categoryPool
+      : categoryPool.filter(q => (q.difficulty || 'NORMAL').toUpperCase() === difficulty);
+    if (!pool.length && categoryPool.length && difficulty !== 'ALL') {
+      showToast('No questions match the selected Category and Difficulty. Showing all difficulties instead.', 'warn', 4500);
+      state.difficulty = 'All';
+      if (els.difficulty) els.difficulty.value = 'All';
+      pool = categoryPool;
     }
   }
 
@@ -890,7 +884,7 @@ function renderResults() {
             ${isBookmarked ? '★' : '☆'}
           </button>
         </div>
-        <div class="question-review-category" style="color:var(--clay-primary); font-size:0.92rem; margin-top:2px;">Category: ${escapeQuizText(q.category || 'N/A')}</div>
+        <div class="question-review-category" style="color:var(--clay-primary); font-size:0.92rem; margin-top:2px;">Category: ${escapeQuizText(scriptureCategoryLabel(q.category))}</div>
         <div class="question-review-user" style="margin-top:4px;">Your answer: <span class="${wasCorrect ? 'question-review-correct' : 'question-review-wrong'}">${userAnswer !== null ? escapeQuizText(userAnswer) : '<i>Skipped</i>'}</span></div>
         <div>Correct answer: <span class="question-review-correct" style="color:var(--clay-olive); font-weight:600;">${escapeQuizText(q.options[q.correct])}</span></div>
         <div class="question-review-fact" style="margin-top:4px;">Fact: ${escapeQuizText(q.fact || '')}</div>
@@ -938,15 +932,20 @@ function evaluateAchievements(accuracy) {
 
   // Category mastery (earned when 80%+ in that category quiz of at least 8 Qs)
   const enoughQs = state.questions.length >= 8;
-  const sel = (state.category || '').toLowerCase();
-  const inOT = sel === 'old testament' || (state.mode === 'daily' && state.questions.every(q => (q.category || '').toLowerCase() === 'old testament'));
-  const inNT = sel === 'new testament' || (state.mode === 'daily' && state.questions.every(q => (q.category || '').toLowerCase() === 'new testament'));
-
-  if (enoughQs && inOT && accuracy >= 80) gain('ot_expert', 'Hebrew Scripture Expert', 'Score 80%+ on OT quiz (8+ questions)');
-  else present('ot_expert', 'Hebrew Scripture Expert', 'Score 80%+ on OT quiz (8+ questions)');
-
-  if (enoughQs && inNT && accuracy >= 80) gain('nt_expert', 'Greek scripture Expert', 'Score 80%+ on NT quiz (8+ questions)');
-  else present('nt_expert', 'Greek scripture Expert', 'Score 80%+ on NT quiz (8+ questions)');
+  const selectedCategory = normalizeScriptureCategory(state.category);
+  for (const [key, category] of [
+    ['ot_expert', SCRIPTURE_CATEGORIES.HEBREW],
+    ['nt_expert', SCRIPTURE_CATEGORIES.GREEK]
+  ]) {
+    // Keep storage keys stable until the Phase 4 migration.
+    const inCategory = state.mode === 'daily'
+      ? state.questions.every(q => normalizeScriptureCategory(q.category) === category)
+      : selectedCategory === category;
+    const title = `${category} Expert`;
+    const description = `Score 80%+ on a ${category} quiz (8+ questions)`;
+    if (enoughQs && inCategory && accuracy >= 80) gain(key, title, description);
+    else present(key, title, description);
+  }
 
   // Daily Challenger (complete a daily challenge)
   if (state.mode === 'daily') gain('daily_challenger', 'Daily Challenger', 'Complete a Daily Challenge');
@@ -1280,7 +1279,7 @@ document.getElementById('submitToBackend').addEventListener('click', () => {
       document.getElementById('qOptionD').value
     ],
     correct: parseInt(document.getElementById('qCorrect')?.value || '0', 10),
-    category: document.getElementById('qCategory')?.value || 'All',
+    category: normalizeScriptureCategory(document.getElementById('qCategory')?.value),
     reference: document.getElementById('qReference')?.value || '',
     fact: document.getElementById('qFact')?.value || '',
     status: 'PENDING'
@@ -1508,7 +1507,7 @@ function renderBookmarks() {
         <div class="bookmark-q-text">${i + 1}. ${escapeQuizText(q.question)}</div>
         <button class="bookmark-btn active" title="Remove Bookmark">★</button>
       </div>
-      <div class="bookmark-meta">Category: ${escapeQuizText(q.category || 'General')}</div>
+      <div class="bookmark-meta">Category: ${escapeQuizText(scriptureCategoryLabel(q.category))}</div>
       
       <div class="bookmark-meta">
         Your Answer: <span class="${ansClass}">${escapeQuizText(userAnsText)}</span>

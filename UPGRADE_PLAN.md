@@ -1821,6 +1821,12 @@ Phase 1 (Requires claymorphic tokens, typography fonts, and SVG sprite).
 
 ### 5.3 Phase 3: JW Terminology Audit & Scripture Hints
 
+**Audit implementation note:** The bundled bank has 176 playable questions (93 Hebrew-Aramaic, 83 Christian Greek), with 103 Normal and 73 Hard. Question 12 now asks who anointed Aaron, so it tests a different answer from Q9. Legacy category values are translated on read and canonicalized on add/edit. No bulk PostgreSQL migration or edit to the checked-in SQLite file is needed for this compatibility approach. The existing achievement keys remain until the Phase 4 storage migration.
+
+Key editorial references: [NWT book names and divisions](https://www.jw.org/en/library/bible/nwt/books/), [Numbers 2:3](https://www.jw.org/en/library/bible/nwt/books/numbers/2/) (Nahshon), [Matthew 2:1–12](https://www.jw.org/en/library/bible/nwt/books/matthew/2/) (the astrologers' visit), [Acts 1 study notes](https://www.jw.org/en/library/bible/study-bible/books/acts/1/) (about 120 at Pentecost), [Jephthah's vow](https://wol.jw.org/en/wol/d/r1/lp-e/2007362?p=par&q=judges+11%3A30-39), and [Revelation 1:8](https://www.jw.org/en/library/bible/nwt/books/revelation/1/).
+
+Audit checks: `node verify_phase3_audit.js`, `python verify_phase3_api.py` (Flask dependencies; mocked database), and `python verify_phase3_browser.py` (Playwright/Chromium; mocked API). The hint mechanic is a separate change.
+
 #### 5.3.1 Objective
 Execute the complete Jehovah's Witness scriptural cleanup across all 176 questions in `questions.js`, update UI labels across `index.html` and `admin.html`, and implement the 50/50 option elimination and Scripture verse clue hint mechanics.
 
