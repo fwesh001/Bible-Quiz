@@ -117,7 +117,7 @@ Quick notes for the admin UI:
 
 - Built with Flask and `flask-cors`.
 - Uses PostgreSQL (via `DATABASE_URL`) with tables for `pending_questions`, `reports`, and `feedback` inside `DB_SCHEMA` (default: `bible_quiz`).
-- Approved questions are served dynamically through `/questions/live`.
+- Approved questions are served through `/questions/live` and added to the bundled bank.
 - Admin credentials are read from environment variables: `ADMIN_KEY` and `ADMIN_PASSWORD_HASH` (both required for admin mutations).
 
 ### Key Endpoints
@@ -205,6 +205,21 @@ Questions are stored in `questions.js` in the `bibleQuestions` array for the sta
   - Database connection is configured with `DATABASE_URL`
 
 ---
+
+### Phase 2 browser acceptance checks
+
+Run `node verify_phase1.js` and `node verify_phase2.js` to check the source. The
+browser test also checks the rendered layout at 375, 768 and 1200 px, all three
+loading placeholders, the local question fallback and results CLS below 0.05.
+
+```sh
+python -m pip install playwright
+python -m playwright install chromium
+python verify_phase2_browser.py
+```
+
+The browser test uses local copies of the quiz files and a mocked questions API.
+Playwright is a test dependency only; the quiz itself still needs no frontend build step.
 
 ## 📬 Contact / Contribution
 
