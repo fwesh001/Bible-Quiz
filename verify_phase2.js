@@ -66,7 +66,7 @@ try {
   assert(css.includes('@media (min-width: 768px)'), 'Tablet breakpoint @media (min-width: 768px) is implemented');
   assert(css.includes('grid-template-columns: minmax(0, 1fr) 200px'), 'Tablet quiz grid implements 2-column layout with 200px sidebar');
   assert(css.includes('@media (min-width: 1200px)'), 'Desktop breakpoint @media (min-width: 1200px) is implemented');
-  assert(css.includes('max-width: 1040px'), 'Desktop container enforces max-width: 1040px centered stage');
+  assert(/@media \(min-width: 1200px\)\s*\{[\s\S]*?\.container\s*\{[^}]*width:\s*100%;[^}]*max-width:\s*none;[^}]*box-shadow:\s*none;/.test(css), 'Desktop stage uses full width with no outer card');
 } catch (e) {
   errors.push(`Error reading style.css: ${e.message}`);
 }

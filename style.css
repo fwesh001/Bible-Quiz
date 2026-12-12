@@ -1863,11 +1863,43 @@ body.dark-mode .sidebar {
    PROGRESSIVE ENHANCEMENT: DESKTOP BREAKPOINT (min-width: 1200px)
    ========================================================================== */
 @media (min-width: 1200px) {
+  main {
+    padding: 24px clamp(24px, 2.5vw, 48px) 32px;
+  }
+
+  /* Keep the layout wrapper, but remove the outer card on desktop. */
   .container {
-    width: min(1040px, 100%);
-    max-width: 1040px;
-    margin: 0 auto;
-    padding: 36px 40px;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .round-timer-bar-outer {
+    max-width: none;
+  }
+
+  #screen-welcome > .grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: clamp(28px, 4vw, 64px);
+    align-items: start;
+  }
+
+  .welcome-setup {
+    grid-row: span 2;
+  }
+
+  #welcome-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-self: start;
+  }
+
+  .question-review {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .quiz-grid {
