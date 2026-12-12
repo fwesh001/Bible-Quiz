@@ -1,8 +1,6 @@
 (function () {
-  // Determine API base URL: default to localhost:5000 for local dev, or empty string (relative) for production
-  const API_BASE = (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')
-    ? 'http://localhost:5000'
-    : '';
+  // Same-origin by default, including custom local ports.
+  const API_BASE = document.querySelector('meta[name="quiz-api-base"]')?.content.trim().replace(/\/$/, '') || '';
   const body = document.getElementById('questions-body');
   const reportsBody = document.getElementById('reports-body');
   const feedbackBody = document.getElementById('feedback-body');
@@ -104,16 +102,23 @@
     }
   }
 
+  pwdInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter') { event.preventDefault(); btnDoLogin.click(); }
+  });
+
+  async function readAdminResponse(response, fallback) {
+    if (response.status === 401) {
+      setAdminKey(null);
+      requireAuthUI();
+      throw new Error('Sign in again to continue.');
+    }
+    if (!response.ok) throw new Error(fallback);
+    return response.json();
+  }
+
   async function doLogin() {
     loginMsg.textContent = '';
     const pwd = pwdInput.value || '';
-    // Trigger login on Enter key press
-    pwdInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        btnDoLogin.click();
-      }
-    });
     if (!pwd) { loginMsg.textContent = 'Enter password'; return; }
     try {
       const res = await fetch(API_BASE + '/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pwd }) });
@@ -121,7 +126,8 @@
       const j = await res.json();
       if (j.admin_key) {
         setAdminKey(j.admin_key);
-        loginSection.style.display = 'none';
+        pwdInput.value = '';
+        requireAuthUI();
         loadQuestions();
         loadReports();
         loadFeedback();
@@ -133,11 +139,10 @@
   async function loadQuestions() {
     body.innerHTML = '<tr><td colspan="9">Loading…</td></tr>';
     try {
-      const res = await fetch(API_BASE + '/admin/questions');
-      if (!res.ok) throw new Error('Failed to load');
-      const list = await res.json();
+      const res = await fetch(API_BASE + '/admin/questions', { headers: { 'Admin-Key': getAdminKey() } });
+      const list = await readAdminResponse(res, 'Failed to load questions');
       renderList(list || []);
-    } catch (err) { body.innerHTML = `<tr><td colspan="9">Error: ${err.message}</td></tr>`; }
+    } catch (err) { body.innerHTML = `<tr><td colspan="9">Error: ${escapeHtml(err.message)}</td></tr>`; }
   }
 
   function renderList(list, targetBody = body) {
@@ -254,7 +259,7 @@
     try {
       // 1. Fetch from DB
       const res = await fetch(API_BASE + '/admin/questions', { headers: { 'Admin-Key': getAdminKey() } });
-      const dbData = await res.json();
+      const dbData = await readAdminResponse(res, 'Failed to load questions');
       const dbQs = dbData.map(q => ({
         ...q,
         status: (q.status || 'PENDING').toUpperCase(),
@@ -281,7 +286,7 @@
       allQuestions = [...dbQs, ...fileQs];
       runSearch();
     } catch (err) {
-      searchBody.innerHTML = `<tr><td colspan="10">Error loading data: ${err.message}. Showing file data if available.</td></tr>`;
+      searchBody.innerHTML = `<tr><td colspan="10">Error loading data: ${escapeHtml(err.message)}. Showing file data if available.</td></tr>`;
       if (typeof bibleQuestions !== 'undefined') {
         allQuestions = bibleQuestions.map((q, idx) => ({
           ...q, id: `F-${idx + 1}`, status: 'IN FILE', source: 'File',
@@ -399,10 +404,9 @@
     reportsBody.innerHTML = '<tr><td colspan="6">Loading...</td></tr>';
     try {
       const res = await fetch(API_BASE + '/admin/reports', { headers: { 'Admin-Key': getAdminKey() } });
-      if (!res.ok) throw new Error('Failed to load reports');
-      const list = await res.json();
+      const list = await readAdminResponse(res, 'Failed to load reports');
       renderReports(list || []);
-    } catch (err) { reportsBody.innerHTML = `<tr><td colspan="6">Error: ${err.message}</td></tr>`; }
+    } catch (err) { reportsBody.innerHTML = `<tr><td colspan="6">Error: ${escapeHtml(err.message)}</td></tr>`; }
   }
 
   async function loadFeedback() {
@@ -410,10 +414,9 @@
     feedbackBody.innerHTML = '<tr><td colspan="6">Loading...</td></tr>';
     try {
       const res = await fetch(API_BASE + '/admin/feedback', { headers: { 'Admin-Key': getAdminKey() } });
-      if (!res.ok) throw new Error('Failed to load feedback');
-      const list = await res.json();
+      const list = await readAdminResponse(res, 'Failed to load feedback');
       renderFeedback(list || []);
-    } catch (err) { feedbackBody.innerHTML = `<tr><td colspan="6">Error: ${err.message}</td></tr>`; }
+    } catch (err) { feedbackBody.innerHTML = `<tr><td colspan="6">Error: ${escapeHtml(err.message)}</td></tr>`; }
   }
 
   function renderReports(list) {

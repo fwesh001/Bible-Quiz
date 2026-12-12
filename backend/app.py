@@ -1,11 +1,12 @@
 import os
+import hmac
 import re
 import logging
 import threading
 from contextlib import contextmanager
 from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse, quote, unquote
 
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, abort, send_from_directory
 from flask_cors import CORS
 import psycopg2
 from psycopg2.extras import RealDictCursor
@@ -23,8 +24,29 @@ parent_dir = os.path.abspath(os.path.join(backend_dir, '..'))
 load_dotenv(os.path.join(parent_dir, '.env'))
 load_dotenv(os.path.join(backend_dir, '.env'))
 
-app = Flask(__name__, static_folder=parent_dir, static_url_path='')
-CORS(app)
+app = Flask(__name__, static_folder=None)
+app.config['MAX_CONTENT_LENGTH'] = 32 * 1024
+
+# Same-origin deployment needs no CORS permission. Keep loopback previews usable.
+allowed_origins = [re.compile(r'^https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$')]
+allowed_origins.extend(origin.strip() for origin in os.environ.get('QUIZ_CORS_ORIGINS', '').split(',')
+                       if origin.strip().startswith(('https://', 'http://')))
+CORS(app, origins=allowed_origins)
+
+_PUBLIC_FILES = frozenset({
+    'index.html', 'admin.html', 'style.css', 'admin.css', 'script.js', 'admin.js',
+    'questions.js', 'categories.js', 'hints.js', 'settings.js', 'audio.js',
+})
+
+
+@app.after_request
+def response_headers(response):
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+    if request.path.startswith('/admin/'):
+        response.headers['Cache-Control'] = 'no-store'
+    return response
+
 
 _SCHEMA_NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 _db_initialized = False
@@ -194,7 +216,7 @@ def require_admin():
     incoming_key = request.headers.get('Admin-Key')
     if not incoming_key:
         return False
-    return incoming_key == admin_key
+    return hmac.compare_digest(incoming_key.encode('utf-8'), admin_key.encode('utf-8'))
 
 
 def verify_admin_password(password):
@@ -258,7 +280,14 @@ log_startup_config_warnings()
 
 @app.route('/')
 def index():
-    return app.send_static_file('index.html')
+    return public_file('index.html')
+
+
+@app.route('/<filename>')
+def public_file(filename):
+    if filename not in _PUBLIC_FILES:
+        abort(404)
+    return send_from_directory(parent_dir, filename)
 
 
 @app.route('/health', methods=['GET'])
@@ -285,37 +314,60 @@ def health_check():
         }), 200
 
 
+def json_fields():
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
+def text_field(data, name, limit, default=''):
+    value = data.get(name, default)
+    if not isinstance(value, str) or len(value) > limit:
+        raise ValueError(f'{name} must be text of at most {limit} characters')
+    return value.strip()
+
+
+def valid_answer_index(value):
+    if isinstance(value, str) and value in ('0', '1', '2', '3'):
+        value = int(value)
+    if type(value) is not int or not 0 <= value <= 3:
+        raise ValueError('Choose a valid correct answer')
+    return value
+
+
+def question_fields(data, options, correct):
+    category = normalize_scripture_category(data.get('category'))
+    if category is None:
+        raise ValueError('Choose a valid scripture category')
+    question = text_field(data, 'question', 1000)
+    if not question:
+        raise ValueError('Question is required')
+    if not isinstance(options, list) or len(options) != 4 or any(
+            not isinstance(option, str) or not option.strip() or len(option) > 500 for option in options):
+        raise ValueError('Provide four non-empty answer choices of up to 500 characters')
+    clean = [option.strip() for option in options]
+    if len({option.casefold() for option in clean}) != 4:
+        raise ValueError('Answer choices must be distinct')
+    difficulty = text_field(data, 'difficulty', 12, 'NORMAL').upper()
+    if difficulty not in ('NORMAL', 'HARD'):
+        raise ValueError('Choose a valid difficulty')
+    return (question, *clean, valid_answer_index(correct), category,
+            text_field(data, 'reference', 400), text_field(data, 'fact', 2000), difficulty)
+
+
 @app.route('/add-question', methods=['POST'])
 def add_question():
-    data = request.get_json(silent=True) or {}
-    question = (data.get('question') or '').strip()
-    opts = data.get('options', [])
-    category = normalize_scripture_category(data.get('category'))
-    if not question:
-        return jsonify({'message': 'Question is required'}), 400
-    if category is None:
-        return jsonify({'message': 'Choose a valid scripture category'}), 400
-    if not isinstance(opts, list):
-        opts = []
+    data = json_fields()
+    try:
+        fields = question_fields(data, data.get('options'), data.get('correct'))
+    except ValueError as exc:
+        return jsonify({'message': str(exc)}), 400
 
     with db_cursor(commit=True) as cur:
         cur.execute(f'''
             INSERT INTO {table_name('pending_questions')}
             (question, option_a, option_b, option_c, option_d, correct_index, category, reference, fact, difficulty, status)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-        ''', (
-            question,
-            opts[0] if len(opts) > 0 else '',
-            opts[1] if len(opts) > 1 else '',
-            opts[2] if len(opts) > 2 else '',
-            opts[3] if len(opts) > 3 else '',
-            int(data.get('correct', 0) or 0),
-            category,
-            data.get('reference', ''),
-            data.get('fact', ''),
-            data.get('difficulty', 'NORMAL'),
-            'PENDING'
-        ))
+        ''', (*fields, 'PENDING'))
     return jsonify({'status': 'success', 'message': 'Saved for admin review'}), 201
 
 
@@ -332,11 +384,15 @@ def get_live_questions():
 
 @app.route('/report-question', methods=['POST'])
 def report_question():
-    data = request.get_json(silent=True) or {}
-    reason = (data.get('reason') or '').strip()
-    question_text = (data.get('question_text') or '').strip()
+    data = json_fields()
+    try:
+        reason = text_field(data, 'reason', 2000)
+        question_text = text_field(data, 'question_text', 1000)
+    except ValueError as exc:
+        return jsonify({'message': str(exc)}), 400
     question_id = data.get('id', 0)
-
+    if type(question_id) is not int or not 0 <= question_id <= 2147483647:
+        return jsonify({'message': 'Invalid question ID'}), 400
     if not reason:
         return jsonify({'message': 'Reason is required'}), 400
 
@@ -344,16 +400,19 @@ def report_question():
         cur.execute(f'''
             INSERT INTO {table_name('reports')} (question_id, question_text, reason, status)
             VALUES (%s, %s, %s, %s)
-        ''', (int(question_id or 0), question_text, reason, 'OPEN'))
+        ''', (question_id, question_text, reason, 'OPEN'))
     return jsonify({'message': 'Report submitted'}), 201
 
 
 @app.route('/feedback', methods=['POST'])
 def submit_feedback():
-    data = request.get_json(silent=True) or {}
-    feedback_type = (data.get('type') or 'BUG').strip().upper()
-    message = (data.get('message') or '').strip()
-    context_text = (data.get('context_text') or '').strip()
+    data = json_fields()
+    try:
+        feedback_type = text_field(data, 'type', 32, 'BUG').upper()
+        message = text_field(data, 'message', 3000)
+        context_text = text_field(data, 'context_text', 5000)
+    except ValueError as exc:
+        return jsonify({'message': str(exc)}), 400
 
     if feedback_type not in ('BUG', 'SUGGESTION'):
         feedback_type = 'BUG'
@@ -371,9 +430,9 @@ def submit_feedback():
 
 @app.route('/admin/login', methods=['POST'])
 def admin_login():
-    data = request.get_json(silent=True) or {}
+    data = json_fields()
     password = data.get('password', '')
-    if not verify_admin_password(password):
+    if not isinstance(password, str) or len(password) > 512 or not verify_admin_password(password):
         return jsonify({'message': 'Invalid password'}), 401
     admin_key = os.environ.get('ADMIN_KEY')
     if not admin_key:
@@ -383,6 +442,9 @@ def admin_login():
 
 @app.route('/admin/questions', methods=['GET'])
 def get_questions():
+    if not require_admin():
+        return jsonify({'message': 'Unauthorized'}), 401
+
     with db_cursor(dict_cursor=True) as cur:
         cur.execute(f"SELECT * FROM {table_name('pending_questions')} ORDER BY id DESC")
         rows = cur.fetchall()
@@ -394,10 +456,11 @@ def edit_question(q_id):
     if not require_admin():
         return jsonify({'message': 'Unauthorized'}), 401
 
-    data = request.get_json(silent=True) or {}
-    category = normalize_scripture_category(data.get('category'))
-    if category is None:
-        return jsonify({'message': 'Choose a valid scripture category'}), 400
+    data = json_fields()
+    try:
+        fields = question_fields(data, [data.get(f'option_{letter}') for letter in 'abcd'], data.get('correct_index'))
+    except ValueError as exc:
+        return jsonify({'message': str(exc)}), 400
     with db_cursor(commit=True) as cur:
         cur.execute(f'''
             UPDATE {table_name('pending_questions')}
@@ -412,19 +475,7 @@ def edit_question(q_id):
                 fact = %s,
                 difficulty = %s
             WHERE id = %s
-        ''', (
-            data.get('question', ''),
-            data.get('option_a', ''),
-            data.get('option_b', ''),
-            data.get('option_c', ''),
-            data.get('option_d', ''),
-            int(data.get('correct_index', 0) or 0),
-            category,
-            data.get('reference', ''),
-            data.get('fact', ''),
-            data.get('difficulty', 'NORMAL'),
-            q_id
-        ))
+        ''', (*fields, q_id))
     return jsonify({'message': 'Question updated'})
 
 

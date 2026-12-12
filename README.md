@@ -7,17 +7,17 @@ A lightweight, browser-based quiz game to test and learn knowledge of the Script
 ## 🔧 Features
 
 - Multiple-choice Bible questions with references and short facts
-- **Responsive Design**: Optimized for mobile devices and tablets (including 412x915 screens)
+- **Responsive Design**: Mobile ribbon, tablet navigation, and full-width desktop layout
 - **Deployment Ready**: Configured for seamless deployment on Render with Flask serving static files
-- Category filter: Old Testament / New Testament / All
+- Category filter: Hebrew-Aramaic Scriptures / Christian Greek Scriptures / All
 - Difficulty filter (Normal / Hard / All)
 - **Visual Timers**: Round Timer (bar) and Question Timer (header chip countdown)
 - **Timer Toggles**: Separate ON/OFF controls for Round Timer and Per-Question Timer on the welcome screen
-- **Immersive Audio**: WebAudio feedback for correct/wrong answers
+- **Audio and focus**: Adjustable sound effects, themes, and untimed Zen mode
 - Daily Challenge (deterministic 5-question set)
 - **Achievements**: Unlock titles like "Bible Student", "Hebrew Scripture Expert", and "Daily Challenger"
-- Local high score & achievements saved to localStorage
-- Dark Mode and mute controls with improved dark-theme contrast in result/stat cards
+- Local high scores, achievements, and preferences saved in browser storage
+- 50/50, Scripture Clue, and untimed practice for missed questions
 - Question review and simple navigation
 - In-app feedback modal with **Bug** / **Suggestion** tabs and auto-captured context
 
@@ -75,6 +75,7 @@ The app is configured to deploy easily on Render:
    - `DB_SCHEMA` — Optional, defaults to `bible_quiz` (isolates quiz tables from `public`)
    - `ADMIN_KEY` — Secret key returned on `/admin/login`
    - `ADMIN_PASSWORD_HASH` — Output from `generate_password_hash(...)`
+   - `QUIZ_CORS_ORIGINS` — Optional comma-separated trusted origins for a separate frontend. Leave blank for the normal same-origin deployment. For a deliberately separate frontend, add a `quiz-api-base` meta tag to both HTML pages with the API origin.
 6. Optional Health Check Path: `/health`
 7. Your app will automatically serve the frontend from the root URL (even if the database is temporarily unreachable, `/questions/live` degrades gracefully to bundled `questions.js`).
 
@@ -86,7 +87,7 @@ The app is configured to deploy easily on Render:
 - Toggle **Round Timer** and **Question Timer** ON/OFF on the welcome screen as desired.
 - Click **Start Quiz** for a normal round or **Daily Challenge** for the deterministic 5-question set.
 - During the quiz you can skip questions, see facts/references after answering, and view results at the end.
-- Use the sidebar to toggle **Dark Mode** and **Mute**, open **Add Question**, or send **Feedback**.
+- Use the settings drawer for theme, sound, timers, or hints. Choose **Zen** for an untimed round, or **Practice Missed Questions** on the results screen.
 
 ---
 
@@ -110,15 +111,15 @@ An admin interface is included to collect, review, and approve submitted questio
 - This reduces visual clutter and improves scanning large lists.
 
 Quick notes for the admin UI:
-- To test the admin UI without the backend, serve the project root as a static site (see Testing below) and open `admin.html`.
-- If the backend is running, the admin UI will load pending items from the API endpoints and wire Save / Approve / Delete actions to the backend.
+- Open `/admin.html` on the Flask server and sign in. The browser sends the admin key to load the review inbox and perform Save / Approve / Delete actions.
 
 ### Backend Summary (in `backend/app.py`)
 
 - Built with Flask and `flask-cors`.
 - Uses PostgreSQL (via `DATABASE_URL`) with tables for `pending_questions`, `reports`, and `feedback` inside `DB_SCHEMA` (default: `bible_quiz`).
 - Approved questions are served through `/questions/live` and added to the bundled bank.
-- Admin credentials are read from environment variables: `ADMIN_KEY` and `ADMIN_PASSWORD_HASH` (both required for admin mutations).
+- Admin credentials come from environment variables. An admin key is required for both inbox reads and mutations.
+- Flask serves only the listed frontend files; do not serve the repository root with a generic static server.
 
 ### Key Endpoints
 
@@ -127,7 +128,7 @@ Quick notes for the admin UI:
 - `POST /add-question` — Save a submitted question into `pending_questions` (status="PENDING")
 - `POST /feedback` — Submit user feedback (`BUG` or `SUGGESTION`) with message/context
 - `POST /report-question` — Submit a report for a problematic quiz question
-- `GET /admin/questions` — Return all pending questions (for the admin UI)
+- `GET /admin/questions` — Return question review rows (requires `Admin-Key`)
 - `POST /admin/approve/<id>` — Mark a question as `APPROVED` (requires `Admin-Key` header)
 - `DELETE /admin/delete/<id>` — Permanently delete a question from the database (requires `Admin-Key` header)
 - `POST /admin/edit/<id>` — Edit question fields (requires `Admin-Key`)
@@ -140,32 +141,34 @@ Quick notes for the admin UI:
 - `DELETE /admin/delete-feedback/<id>` — Delete feedback entry (requires `Admin-Key`)
 - `GET /questions/live` — Returns approved questions in the same format as `questions.js` for the frontend to consume
 
-Environment example (Windows PowerShell):
+## 🧪 Tests
 
+Run from the repository root:
 
-
-## 🧪 Testing the Admin UI (Quick)
-
-You can open the `admin.html` file directly from a static server or via the backend. Recommended quick tests:
-
-Static server (no backend API):
-```powershell
-# from project root
-python -m http.server 8000
-# then open http://localhost:8000/admin.html
+```text
+node verify_phase1.js
+node verify_phase2.js
+node verify_phase3_audit.js
+node verify_phase3_hints.js
+node verify_phase4.js
+python verify_phase3_api.py
+python verify_phase5_api.py
 ```
 
-With backend (API wired):
-```powershell
-cd backend
-python app.py
-# then open http://localhost:5000/admin.html
+The Python API checks use the Flask test client with a mock database. For browser checks, install Playwright as a **test-only** dependency and install the engines you want to test:
+
+```text
+python -m pip install playwright
+python -m playwright install chromium firefox webkit
+python verify_phase2_browser.py
+python verify_phase3_browser.py
+python verify_phase3_hints_browser.py
+python verify_phase4_browser.py
+python verify_phase5_browser.py
+python verify_phase5_flask_browser.py
 ```
 
-When testing, try:
-- Expand / collapse rows in Pending, Reports, and Search
-- Perform Save, Approve, Delete actions (with backend running)
-- Use the login area to set the admin key (if backend requires auth)
+Set `QUIZ_BROWSERS=chromium,firefox,webkit` for the final smoke test to run all three engines (the default is Chromium). The browser tests use fixtures and never contact the production API. Before a production release, separately verify health, approved-question loading and an authorized admin sign-in against the intended database without submitting test content.
 
 ## ➕ Adding / Contributing Questions
 

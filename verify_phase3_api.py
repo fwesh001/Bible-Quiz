@@ -23,7 +23,7 @@ class CategoryAPI(unittest.TestCase):
             (None, "ALL"),
         ]:
             with self.subTest(category=category), patch.object(api, "db_cursor", self.mock_db):
-                response = self.client.post("/add-question", json={"question": "Example?", "category": category})
+                response = self.client.post("/add-question", json={"question": "Example?", "category": category, "options": list("ABCD"), "correct": 1})
                 self.assertEqual(response.status_code, 201)
                 self.assertEqual(self.cursor.execute.call_args.args[1][6], expected)
 
@@ -38,7 +38,7 @@ class CategoryAPI(unittest.TestCase):
 
     def test_admin_edit_writes_canonical_category(self):
         with patch.object(api, "require_admin", return_value=True), patch.object(api, "db_cursor", self.mock_db):
-            response = self.client.post("/admin/edit/1", json={"category": " NEW testament "})
+            response = self.client.post("/admin/edit/1", json={"question": "Example?", "option_a": "A", "option_b": "B", "option_c": "C", "option_d": "D", "correct_index": 2, "category": " NEW testament "})
             self.assertEqual(response.status_code, 200)
             self.assertEqual(self.cursor.execute.call_args.args[1][6], "Christian Greek Scriptures")
 
