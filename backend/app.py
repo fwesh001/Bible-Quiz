@@ -205,6 +205,29 @@ def verify_admin_password(password):
     return check_password_hash(password_hash, password)
 
 
+# Keep the aliases in sync with categories.js while legacy rows remain in use.
+_HEBREW_SCRIPTURES = 'Hebrew-Aramaic Scriptures'
+_GREEK_SCRIPTURES = 'Christian Greek Scriptures'
+_CATEGORY_ALIASES = {
+    '': 'ALL',
+    'all': 'ALL',
+    'old testament': _HEBREW_SCRIPTURES,
+    'hebrew scriptures': _HEBREW_SCRIPTURES,
+    _HEBREW_SCRIPTURES.lower(): _HEBREW_SCRIPTURES,
+    'new testament': _GREEK_SCRIPTURES,
+    'greek scriptures': _GREEK_SCRIPTURES,
+    _GREEK_SCRIPTURES.lower(): _GREEK_SCRIPTURES,
+}
+
+
+def normalize_scripture_category(value):
+    if value is None:
+        return 'ALL'
+    if not isinstance(value, str):
+        return None
+    return _CATEGORY_ALIASES.get(' '.join(value.lower().split()))
+
+
 def row_to_quiz_question(row):
     return {
         'id': row.get('id'),
@@ -216,7 +239,7 @@ def row_to_quiz_question(row):
             row.get('option_d') or ''
         ],
         'correct': int(row.get('correct_index') or 0),
-        'category': row.get('category') or 'ALL',
+        'category': normalize_scripture_category(row.get('category')) or row.get('category'),
         'reference': row.get('reference') or '',
         'fact': row.get('fact') or '',
         'difficulty': row.get('difficulty') or 'NORMAL'
@@ -267,8 +290,11 @@ def add_question():
     data = request.get_json(silent=True) or {}
     question = (data.get('question') or '').strip()
     opts = data.get('options', [])
+    category = normalize_scripture_category(data.get('category'))
     if not question:
         return jsonify({'message': 'Question is required'}), 400
+    if category is None:
+        return jsonify({'message': 'Choose a valid scripture category'}), 400
     if not isinstance(opts, list):
         opts = []
 
@@ -284,7 +310,7 @@ def add_question():
             opts[2] if len(opts) > 2 else '',
             opts[3] if len(opts) > 3 else '',
             int(data.get('correct', 0) or 0),
-            data.get('category', 'ALL'),
+            category,
             data.get('reference', ''),
             data.get('fact', ''),
             data.get('difficulty', 'NORMAL'),
@@ -369,6 +395,9 @@ def edit_question(q_id):
         return jsonify({'message': 'Unauthorized'}), 401
 
     data = request.get_json(silent=True) or {}
+    category = normalize_scripture_category(data.get('category'))
+    if category is None:
+        return jsonify({'message': 'Choose a valid scripture category'}), 400
     with db_cursor(commit=True) as cur:
         cur.execute(f'''
             UPDATE {table_name('pending_questions')}
@@ -390,7 +419,7 @@ def edit_question(q_id):
             data.get('option_c', ''),
             data.get('option_d', ''),
             int(data.get('correct_index', 0) or 0),
-            data.get('category', 'ALL'),
+            category,
             data.get('reference', ''),
             data.get('fact', ''),
             data.get('difficulty', 'NORMAL'),

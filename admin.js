@@ -191,7 +191,7 @@
                   <option value="3" ${q.correct_index == 3 ? 'selected' : ''}>D</option>
                 </select>
               </div>
-              <div style="margin-top:8px"><label class="subtitle">Category</label><input data-field="category" data-id="${q.id}" value="${escapeHtml(q.category || '')}" style="width:100%" ${isFile ? 'readonly' : ''} /></div>
+              <div style="margin-top:8px"><label class="subtitle">Category</label><input data-field="category" data-id="${q.id}" value="${escapeHtml(normalizeScriptureCategory(q.category) ?? q.category)}" style="width:100%" ${isFile ? 'readonly' : ''} /></div>
               <div style="margin-top:8px"><label class="subtitle">Reference</label><input data-field="reference" data-id="${q.id}" value="${escapeHtml(q.reference || '')}" style="width:100%" ${isFile ? 'readonly' : ''} /></div>
               <div style="margin-top:8px"><label class="subtitle">Fact</label><input data-field="fact" data-id="${q.id}" value="${escapeHtml(q.fact || '')}" style="width:100%" ${isFile ? 'readonly' : ''} /></div>
               <div style="margin-top:12px; display:flex; gap:8px;">
@@ -300,14 +300,14 @@
     if (!searchBody) return;
     const query = (searchInput.value || '').toLowerCase().trim();
     const statusFilter = (searchStatus.value || 'ALL').toUpperCase();
-    const catFilter = (searchCategory.value || 'ALL').toUpperCase();
+    const catFilter = normalizeScriptureCategory(searchCategory.value);
 
     const filtered = allQuestions.filter(q => {
       // Status Filter
       if (statusFilter !== 'ALL' && (q.status || 'PENDING').toUpperCase() !== statusFilter) return false;
 
       // Category Filter
-      if (catFilter !== 'ALL' && (q.category || '').toUpperCase() !== catFilter) return false;
+      if (catFilter !== SCRIPTURE_CATEGORIES.ALL && normalizeScriptureCategory(q.category) !== catFilter) return false;
 
       // Text Search
       if (!query) return true;
@@ -316,7 +316,7 @@
         q.option_a, q.option_b, q.option_c, q.option_d,
         q.reference,
         q.fact,
-        q.category
+        normalizeScriptureCategory(q.category) ?? q.category
       ].join(' ').toLowerCase();
 
       return content.includes(query);
