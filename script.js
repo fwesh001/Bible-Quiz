@@ -6,10 +6,8 @@
 const $ = sel => document.querySelector(sel);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
-// Determine API base URL: default to localhost:5000 for local dev, or empty string (relative) for production
-const API_BASE = (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')
-  ? 'http://localhost:5000'
-  : '';
+// Same-origin by default, including custom local ports.
+const API_BASE = document.querySelector('meta[name="quiz-api-base"]')?.content.trim().replace(/\/$/, '') || '';
 
 async function parseJsonResponse(res) {
   const raw = await res.text();
@@ -154,8 +152,16 @@ function showToast(message, type = 'info', timeout = 3500) {
 }
 
 function loadBookmarks() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.BOOKMARKS)) || []; }
-  catch { return []; }
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.BOOKMARKS));
+    if (!Array.isArray(saved)) return [];
+    const unique = new Map();
+    for (const q of saved) {
+      if (!q || typeof q.question !== 'string' || !q.question.trim() || !Array.isArray(q.options)) continue;
+      unique.set(getQuestionKey(q), q);
+    }
+    return [...unique.values()];
+  } catch { return []; }
 }
 function saveBookmarks(arr) { try { localStorage.setItem(STORAGE_KEYS.BOOKMARKS, JSON.stringify(arr)); } catch {} }
 
@@ -241,7 +247,8 @@ function withApprovedQuestions(approved) {
   const additions = approved.filter(q => {
     if (!q || typeof q.question !== 'string' || !q.question.trim()
       || !Array.isArray(q.options) || q.options.length !== 4
-      || !q.options.every(option => typeof option === 'string')
+      || !q.options.every(option => typeof option === 'string' && option.trim())
+      || new Set(q.options.map(option => option.trim().toLowerCase())).size !== 4
       || !Number.isInteger(q.correct) || q.correct < 0 || q.correct >= 4) return false;
     const id = key(q);
     if (seen.has(id)) return false;
@@ -327,7 +334,7 @@ function startQuiz(mode = 'normal', practiceQuestions = state.practiceQuestions)
   state.bonuses5 = 0;
   state.missed = [];
   state.accepting = true;
-  state.bookmarks = []; // Start with empty bookmarks for new session
+  state.bookmarks = loadBookmarks();
 
 
   roundTimeTotal = gameplay.roundTimerDuration;
@@ -748,6 +755,11 @@ function showAnswer(chosenIndex) {
   stopQuestionTimer();
   const correctIdx = q.correct;
   q.userAnswer = chosenIndex;
+  const bookmarked = state.bookmarks.findIndex(item => getQuestionKey(item) === getQuestionKey(q));
+  if (bookmarked !== -1) {
+    state.bookmarks[bookmarked] = q;
+    saveBookmarks(state.bookmarks);
+  }
   updateHintButtonsUI(q);
 
   els.opts.forEach((btn, i) => {
@@ -1482,13 +1494,12 @@ if (adminSubmitBtn) adminSubmitBtn.addEventListener('click', () => {
 // ========================
 
 function getQuestionKey(q) {
-  // Generate a reasonably unique signature for a question without ID
-  // (Assuming question text is mostly unique)
-  return (q.question || '') + '|' + (q.correct || 0);
+  if (Number.isInteger(q.id) && q.id > 0) return `live:${q.id}`;
+  // The displayed answer order changes each round; it must not be part of the key.
+  return 'bundled:' + q.question.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
 function toggleBookmark(q, btnEl) {
-  // Use in-memory state which holds live references
   const key = getQuestionKey(q);
   const existingIdx = state.bookmarks.findIndex(b => getQuestionKey(b) === key);
 
@@ -1511,7 +1522,6 @@ function toggleBookmark(q, btnEl) {
     }
     showToast('Bookmark added');
   }
-  // We still save to LS just in case, but application logic relies on memory
   saveBookmarks(state.bookmarks);
 
   // If we are currently viewing bookmarks, refresh the list
@@ -1522,7 +1532,6 @@ function toggleBookmark(q, btnEl) {
 
 function renderBookmarks() {
   if (!els.bookmarkView) return;
-  // Use in-memory state.bookmarks to ensure we have 'userAnswer' and other live data
   els.bookmarkView.innerHTML = '';
 
   if (state.bookmarks.length === 0) {
@@ -1532,7 +1541,7 @@ function renderBookmarks() {
 
   state.bookmarks.forEach((q, i) => {
     // Determine answer status
-    let userAnsText = 'Skipped';
+    let userAnsText = q.userAnswer === null ? 'Timed out' : 'Not answered';
     let ansClass = 'question-review-wrong'; // default red/skipped style
 
     if (q.userAnswer !== undefined && q.userAnswer !== null) {
@@ -1541,8 +1550,7 @@ function renderBookmarks() {
         ansClass = 'question-review-correct';
       }
     } else {
-      // Skipped
-      ansClass = 'question-review-skipped'; // You might want a specific style for skipped
+      ansClass = 'question-review-skipped';
     }
 
     const div = document.createElement('div');
@@ -1648,7 +1656,7 @@ if (els.btnShowBookmarks) {
 if (els.btnShowResultsMsg) {
   els.btnShowResultsMsg.addEventListener('click', () => {
     // Show stats and review list
-    document.querySelector('#screen-results .stats').style.display = 'flex';
+    document.querySelector('#screen-results .stats').style.removeProperty('display');
     document.getElementById('achievements').parentElement.style.display = 'block';
     document.getElementById('question-review-list').parentElement.style.display = 'block';
 

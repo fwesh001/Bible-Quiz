@@ -1912,6 +1912,8 @@ Phase 1, Phase 2 & Phase 3.
 
 ### 5.5 Phase 5: Verification, Testing & Hardening
 
+Release checks are in `verify_phase5_api.py` and `verify_phase5_browser.py`. Flask now serves an explicit list of frontend assets, requires admin authorization for review-inbox reads, and validates incoming quiz data before database writes. Browser checks use fixture data; production database, hosting and physical devices require a separate smoke test. No new runtime dependencies were added.
+
 #### 5.5.1 Objective
 Perform comprehensive end-to-end regression testing, cross-browser validation, layout verification on physical/emulated viewports, and security audit.
 
