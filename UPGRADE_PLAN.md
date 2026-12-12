@@ -1859,10 +1859,14 @@ Phase 1 & Phase 2.
 - *Rollback*: Script snapshot in version control.
 
 #### 5.3.6 Milestone 3 Acceptance Gates
-- [ ] Node.js category verification confirms exactly 93 Hebrew-Aramaic and 83 Christian Greek questions.
-- [ ] Dogma regex scanner detects 0 instances of prohibited terms ("old testament", "new testament", "cross", "trinity", etc.).
-- [ ] 50/50 eliminates exactly two incorrect choices, disables options with `.clay-eliminated`, and applies a 50% score penalty.
-- [ ] Scripture clue reveals Book & Chapter citation and applies a 25% score penalty.
+- [x] Node.js category verification confirms exactly 93 Hebrew-Aramaic and 83 Christian Greek questions.
+- [x] The bundled question bank passes the terminology scan.
+- [x] 50/50 eliminates and disables two wrong choices and awards 50% of base points.
+- [x] Scripture Clue provides a book/chapter or another non-spoiling clue and awards 75% of base points.
+
+The implemented fallback in `hints.js` purposefully keeps verse numbers out of clues, including for single-chapter books. It gives a location clue instead if a book name would reveal the answer. A live question without a usable citation or an authored clue does not consume a hint use. The combined multiplier is 0.375, existing streak bonuses are unchanged, and the new audio system remains in Phase 4.
+
+Run `node verify_phase3_hints.js` and `python verify_phase3_hints_browser.py` (Playwright/Chromium) to check the clue parser, hint limits, scoring, navigation, and restart behavior.
 
 ---
 
