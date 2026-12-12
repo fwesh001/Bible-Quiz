@@ -512,7 +512,7 @@ The styling hierarchy is strictly inverted from the existing desktop-first struc
 |                                                                                       |
 |  [375px Mobile Base]           [768px Tablet]                  [1200px+ Desktop]      |
 |  Default CSS (No @media)       @media (min-width: 768px)       @media (min-width: 1200px)|
-|  ├── 1-Column Flow             ├── 2-Column Balanced Grid      ├── Centered Stage 1040px|
+|  ├── 1-Column Flow             ├── 2-Column Balanced Grid      ├── Full-Width Stage     |
 |  ├── 48px Min Touch Targets    ├── Sticky Quiz Sidebar (200px) ├── Spacious Stage (260px)|
 |  ├── Horizontal Nav Ribbon     ├── 4-Column Metric Tiles       ├── Rich 3D Hover Lifts  |
 |  └── Full-Width Clay Pills     └── Multi-row Option Layout     └── Immersive Lighting   |
@@ -555,7 +555,7 @@ The styling hierarchy is strictly inverted from the existing desktop-first struc
    - `.stats`: 4-column metric grid (`grid-template-columns: repeat(4, 1fr);`).
 
 3. **Desktop Breakpoint (`@media (min-width: 1200px)`)**:
-   - Container max width: `1040px; margin: 0 auto; padding: 36px 40px;`.
+   - The desktop stage fills the available width with responsive edge spacing and no outer card.
    - `.quiz-grid`: Generous 2-column layout (`grid-template-columns: 1fr 260px; gap: 32px;`).
    - Tactile Hover Animations:
      ```css
@@ -1802,7 +1802,7 @@ Phase 1 (Requires claymorphic tokens, typography fonts, and SVG sprite).
 7. Implement architectural recommendations for zero Cumulative Layout Shift (CLS): strict container `min-height` reservation (question card 220px, option pill 52px, ribbon 48px), hardware-accelerated CSS transforms/opacity, CSS containment (`contain: layout style;`), and atomic off-screen DOM pre-rendering.
 8. Transform `#round-timer-bar-outer` into a sunken clay track with a 3D gradient fill capsule.
 9. Refactor `#screen-results` metric cards into a responsive 2x2 grid (mobile) scaling to 4-column (tablet/desktop).
-10. Implement desktop `@media (min-width: 1200px)` enhancements: 1040px max-width centered container, 2-column layout with 260px sticky sidebar, and tactile hover lifts.
+10. Implement desktop `@media (min-width: 1200px)` enhancements: full-width stage with no outer card, 2-column layout with 260px sticky sidebar, and tactile hover lifts.
 
 #### 5.2.5 Risk Mitigation & Rollback Plan
 - *Risk*: Horizontal ribbon on mobile not synchronizing with active question during quiz progression.
@@ -1812,7 +1812,7 @@ Phase 1 (Requires claymorphic tokens, typography fonts, and SVG sprite).
 #### 5.2.6 Milestone 2 Acceptance Gates
 - [ ] Question navigator smoothly scrolls horizontally on 375px screens without layout breaking.
 - [ ] 768px tablet layout displays balanced 2-column view with sticky sidebar.
-- [ ] 1200px desktop displays spacious 1040px centered layout with rich hover transitions.
+- [ ] 1200px desktop uses the available width without an outer card and retains hover transitions.
 - [ ] Option cards provide distinct visual feedback for default, hover, active, correct, and wrong states.
 - [ ] Claymorphic skeleton loaders render with soft pulsating warm shimmer and dual inset shadows matching parchment clay theme.
 - [ ] Live question loading, in-game option pill transitions, and results screen computation execute with zero layout jumps, validating Cumulative Layout Shift (CLS < 0.05).
@@ -1947,7 +1947,7 @@ Subsequent implementation workers and quality assurance auditors must use the fo
 | **R-1** | 375px × 667px (iPhone SE) | Page renders with 0 horizontal scroll. Header, question card, option pills, and bottom controls stack in 1 column. All tap targets >= 48px vertical height. |
 | **R-2** | 375px × 667px (iPhone SE) | Question navigator renders as horizontal scrollable ribbon `#quiz-nav-ribbon`. Navigating to Question 8 smoothly scrolls pill 8 into view. |
 | **R-3** | 768px × 1024px (iPad) | Container width locks to 720px. 2-column grid active with right-hand sticky sidebar (200px width). 4-card metric grid on results view. |
-| **R-4** | 1200px+ (Desktop) | Container centered at 1040px max-width. Tactile 3D hover transitions active on options and buttons. Spacious layout with 260px sidebar. |
+| **R-4** | 1200px+ (Desktop) | Stage fills the available width with responsive edge spacing. Tactile 3D hover transitions active on options and buttons. Spacious layout with 260px sidebar. |
 
 ### 6.2 Dogma & Terminology Cleanliness Scan Script
 Run the following Python one-liner in the repository root to verify that no prohibited ecclesiastical terms or cross references remain:
