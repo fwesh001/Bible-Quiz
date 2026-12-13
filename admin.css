@@ -62,7 +62,9 @@ p { margin: 0; }
 }
 .admin-header {
   min-height: 76px;
-  padding: .85rem clamp(.9rem, 3vw, 2.8rem);
+  padding: calc(.85rem + env(safe-area-inset-top, 0px))
+    max(clamp(.9rem, 3vw, 2.8rem), env(safe-area-inset-right, 0px))
+    .85rem max(clamp(.9rem, 3vw, 2.8rem), env(safe-area-inset-left, 0px));
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -125,7 +127,12 @@ p { margin: 0; }
   margin-top: 1.5rem;
   font-size: .76rem;
 }
-main { min-width: 0; padding: clamp(1rem, 4vw, 3.3rem); }
+main {
+  min-width: 0;
+  padding: clamp(1rem, 4vw, 3.3rem);
+  padding-inline-start: max(clamp(1rem, 4vw, 3.3rem), env(safe-area-inset-left, 0px));
+  padding-inline-end: max(clamp(1rem, 4vw, 3.3rem), env(safe-area-inset-right, 0px));
+}
 main > section { max-inline-size: 86rem; margin-inline: auto; }
 .workspace-heading { border-bottom: 1px solid var(--border); padding-block-end: 1.15rem; margin-bottom: 1.25rem; }
 .workspace-heading h1, .login-side h1 {
@@ -295,14 +302,51 @@ td[data-label="Expand"] { text-align: right; }
   #nav-tabs button.active { box-shadow: inset 0 -2px 0 var(--accent); }
   .nav-label, .rail-note { display: none; }
 }
+@media (max-width: 767px) {
+  .workspace {
+    --mobile-nav-space: calc(76px + env(safe-area-inset-bottom, 0px));
+    padding-block-end: var(--mobile-nav-space);
+  }
+  html:has(#admin-workspace:not([hidden])) {
+    scroll-padding-block-end: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+  .workspace-rail {
+    position: fixed;
+    z-index: 20;
+    inset: auto 0 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+    padding: .38rem max(.36rem, env(safe-area-inset-right, 0px))
+      calc(.38rem + env(safe-area-inset-bottom, 0px))
+      max(.36rem, env(safe-area-inset-left, 0px));
+    box-shadow: 0 -6px 20px #20180e12;
+  }
+  #nav-tabs {
+    max-inline-size: 36rem;
+    margin-inline: auto;
+    gap: .2rem;
+  }
+  #nav-tabs button {
+    flex-direction: column;
+    gap: .25rem;
+    min-width: 0;
+    min-height: 56px;
+    padding: .28rem .12rem .38rem;
+    line-height: 1.1;
+    font-size: clamp(.62rem, 2.4vw, .77rem);
+    text-align: center;
+  }
+  #nav-tabs button.active {
+    box-shadow: inset 0 2px 0 var(--accent);
+  }
+  #nav-tabs button:focus-visible { outline-offset: -3px; }
+}
 @media (max-width: 660px) {
   .brand-name { font-size: 1.05rem; }
   .brand-label { font-size: .53rem; letter-spacing: .08em; }
   .brand-mark { width: 34px; height: 34px; }
   .brand-mark svg { width: 24px; }
   .workspace { min-height: auto; }
-  #nav-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #nav-tabs button { justify-content: flex-start; }
   #login, .expanded-grid { grid-template-columns: minmax(0, 1fr); }
   .login-side { border-right: 0; border-bottom: 1px solid var(--border); }
   .search-filter-bar { grid-template-columns: minmax(0, 1fr); }

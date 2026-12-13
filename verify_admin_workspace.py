@@ -64,7 +64,7 @@ def exercise(browser, width, theme, preview_folder):
     expect(page.locator("#admin-workspace")).to_be_hidden()
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     if preview_folder and width == 1440:
-        page.screenshot(path=f"{preview_folder}/bible-quiz-admin-sign-in.png")
+        page.screenshot(path=f"{preview_folder}/bible-quiz-admin-nav-sign-in.png")
     page.locator("#adminPassword").fill("fixture password")
     page.locator("#adminPassword").press("Enter")
     expect(page.locator("#login")).to_be_hidden()
@@ -72,8 +72,32 @@ def exercise(browser, width, theme, preview_folder):
     rows = page.locator("#questions-body .q-summary")
     expect(rows).to_have_count(2)
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    nav = page.locator(".workspace-rail")
+    buttons = page.locator("#nav-tabs button")
+    if width <= 767:
+        assert nav.evaluate("el => getComputedStyle(el).position") == "fixed"
+        rect = nav.bounding_box()
+        assert abs(rect["y"] + rect["height"] - 930) <= 1
+        top = buttons.first.bounding_box()["y"]
+        for button in buttons.all():
+            box = button.bounding_box()
+            assert abs(box["y"] - top) <= 1
+            assert box["height"] >= 44 and box["width"] >= 44
+        assert page.locator("#admin-workspace").evaluate(
+            "el => parseFloat(getComputedStyle(el).paddingBottom)"
+        ) >= rect["height"]
+        # The full question library genuinely scrolls; the fixed bar must stay reachable.
+        page.locator("#tab-search").click()
+        expect(page.locator("#search-stats")).to_contain_text("total questions")
+        page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        assert page.evaluate("window.scrollY") > 0
+        assert abs(nav.bounding_box()["y"] - rect["y"]) <= 1
+        page.locator("#tab-questions").click()
+        expect(page.locator("#tab-questions")).to_have_attribute("aria-current", "true")
+    else:
+        assert nav.evaluate("el => getComputedStyle(el).position") != "fixed"
     if preview_folder:
-        page.screenshot(path=f"{preview_folder}/bible-quiz-admin-{width}px.png")
+        page.screenshot(path=f"{preview_folder}/bible-quiz-admin-nav-{width}px.png")
 
     page.locator("#select-all").check()
     expect(page.locator("#selection-count")).to_have_text("2 selected")
