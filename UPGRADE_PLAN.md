@@ -2069,3 +2069,9 @@ In summary, this production master plan establishes a complete, rigorous, zero-d
 4. **Execution Phasing (R4)**: Structures implementation into 5 sequential phases with clear target files, dependencies, risk mitigations, acceptance gates, and concrete terminal test commands.
 
 This plan is ready for immediate step-by-step execution by implementation workers.
+
+## Phase 6: Saved-question study and optional ambience
+
+- Saved questions open an untimed recall screen with manual answer, reference, and fact reveals. Previous/next navigation is separate from scored quiz and missed-question practice state.
+- The optional **Sunset Walk** loop uses the existing Web Audio music channel. Music defaults off, starts on user interaction during a round, and pauses when leaving the round, hiding the tab, or muting. Attribution is in the README.
+- Verify with `verify_phase6_browser.py`. No new backend service, database migration, or runtime dependency is needed.

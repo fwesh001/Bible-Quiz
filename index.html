@@ -233,6 +233,10 @@
             </div>
             <details id="welcome-saved" class="study-saved">
               <summary><svg class="clay-icon" aria-hidden="true"><use href="#icon-star-outline"/></svg> Saved questions <span class="study-chevron" aria-hidden="true"></span></summary>
+              <div class="study-entry">
+                <p class="subtitle">Review at your own pace. No timer or score.</p>
+                <button id="btn-start-study" class="primary clay-btn-primary" type="button" disabled>Study saved questions</button>
+              </div>
               <div id="welcome-bookmark-view"></div>
             </details>
           </section>
@@ -340,6 +344,31 @@
             <h3 class="nav-title"><svg class="clay-icon" style="margin-right:6px;"><use href="#icon-book-open"/></svg>Questions</h3>
             <div class="nav-list" id="nav-list" aria-label="Question navigator"></div>
           </aside>
+        </div>
+      </section>
+
+      <!-- Saved Question Study Screen -->
+      <section id="screen-study" class="screen" aria-labelledby="study-title">
+        <div class="study-round">
+          <button id="btn-exit-study" class="secondary" type="button">Back to saved questions</button>
+          <div class="study-round-top">
+            <h2 id="study-title" tabindex="-1">Study Mode</h2>
+            <p id="study-position" aria-live="polite" class="subtitle"></p>
+          </div>
+          <article class="study-flashcard">
+            <p class="study-kicker" id="study-category"></p>
+            <h3 id="study-question" tabindex="-1"></h3>
+            <button id="btn-reveal-study" class="primary clay-btn-primary" type="button" aria-controls="study-reveal" aria-expanded="false">Reveal answer</button>
+            <div id="study-reveal" class="study-reveal" hidden>
+              <h4 id="study-answer" tabindex="-1"></h4>
+              <p id="study-reference"></p>
+              <p id="study-fact"></p>
+            </div>
+          </article>
+          <div class="study-navigation">
+            <button id="btn-prev-study" class="secondary" type="button">Previous</button>
+            <button id="btn-next-study" class="primary clay-btn-primary" type="button" disabled>Next question</button>
+          </div>
         </div>
       </section>
 
@@ -456,6 +485,10 @@
           <input id="setting-volume" type="range" min="0" max="100" value="80">
           <label class="setting-switch"><input id="setting-mute" type="checkbox"> Mute all sound</label>
           <label class="setting-switch"><input id="setting-sfx" type="checkbox" checked> Sound effects</label>
+          <label class="setting-switch"><input id="setting-music" type="checkbox" aria-describedby="music-note"> Background music</label>
+          <small id="music-note">Sunset Walk by KiluaBoy · Plays during rounds only</small>
+          <label for="setting-music-volume">Music volume <output id="setting-music-volume-value" for="setting-music-volume">50%</output></label>
+          <input id="setting-music-volume" type="range" min="0" max="100" value="50" disabled>
         </fieldset>
         <fieldset class="settings-group">
           <legend>Next round</legend>

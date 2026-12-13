@@ -231,3 +231,11 @@ Send question submissions or feedback to: zabdielfwesh001@gmail.com
 ---
 
 Made with care for learning Scripture. 🙏
+
+### Phase 6: Study Mode and background music
+
+Open **Saved questions → Study saved questions** to review local bookmarks one at a time. Reveal each answer and Scripture reference when ready. Study Mode has no timers, score, achievements, or database writes.
+
+**Settings → Sound → Background music** adds an optional loop during quiz and study rounds. It is off by default and is only loaded when it can play. The music slider is independent of sound effects; master volume and mute apply to both.
+
+Music credit: [Sunset Walk by KiluaBoy](https://opengameart.org/content/sunset-walk-ambient-quiet-sweet-loop), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The bundled MP3 is a mono transcode of the original Ogg loop.
