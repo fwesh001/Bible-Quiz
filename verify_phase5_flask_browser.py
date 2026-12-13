@@ -38,7 +38,7 @@ def main():
                     page.goto(origin)
                 assert pending.value.ok
                 page.wait_for_function("document.querySelector('#clay-live-skeleton').hidden")
-                expect(page.locator("#btn-start")).to_be_visible()
+                expect(page.locator("#welcome-setup-toggle")).to_be_visible()
                 assert page.evaluate("quizQuestionBank.some(q => q.id === 1 && q.category === 'Hebrew-Aramaic Scriptures')")
                 assert not errors, errors
                 browser.close()

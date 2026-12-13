@@ -62,6 +62,7 @@ def run(browser, width):
 
     page.wait_for_function("document.querySelector('#clay-live-skeleton').hidden")
     page.evaluate("bank => { quizQuestionBank = bank; }", BANK)
+    page.locator("#welcome-setup-toggle").click()
     page.locator("#btn-start").click()
     expect(page.locator("#question-timer-label")).to_have_text("Zen")
     expect(page.locator("#round-timer-bar-outer")).to_be_hidden()

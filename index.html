@@ -129,66 +129,113 @@
             <div class="clay-skeleton" style="width: 45%; height: 1rem; border-radius: var(--radius-xs);"></div>
           </div>
         </div>
-        <div class="title-row">
-          <h2 style="margin:0"><svg class="clay-icon" style="margin-right:6px;"><use href="#icon-book-open"/></svg>Welcome</h2>
-          <span class="subtitle">Test your knowledge of the Scriptures</span>
+        <div class="study-hero">
+          <div class="study-intro">
+            <p class="study-kicker">THE SCRIPTURE STUDY DESK</p>
+            <h2>Open the Bible.<br><em>Test what you know.</em></h2>
+            <p class="study-description">Take a short Scripture quiz, follow the references, and save the questions you want to revisit.</p>
+            <details id="welcome-quiz-setup" class="study-setup">
+              <summary id="welcome-setup-toggle"><svg class="clay-icon" aria-hidden="true"><use href="#icon-scroll"/></svg>Start a quiz <span class="study-chevron" aria-hidden="true"></span></summary>
+              <div class="welcome-setup">
+                <label for="category" class="subtitle">Scripture Category</label>
+                <div class="controls">
+                  <select id="category" class="select clay-input" aria-label="Category">
+                    <option value="All">All Categories</option>
+                    <option value="Hebrew-Aramaic Scriptures">Hebrew-Aramaic Scriptures</option>
+                    <option value="Christian Greek Scriptures">Christian Greek Scriptures</option>
+                  </select>
+                </div>
+                <div class="controls" style="margin-top:8px; flex-wrap:wrap; gap:8px;">
+                  <label class="subtitle" for="round-time" style="margin-right:8px;">Time Limit</label>
+                  <input id="round-time" type="number" min="0" max="30" value="3" class="select clay-input" style="width:110px"
+                    aria-label="Round Time (minutes)" />
+                  <button id="enable-round-timer-btn" type="button" class="secondary timer-toggle-btn"><svg class="clay-icon" style="margin-right:4px;"><use href="#icon-timer"/></svg>Round Timer: ON</button>
+                </div>
+                <div class="controls" style="margin-top:8px; flex-wrap:wrap; gap:8px;">
+                  <label class="subtitle" for="question-time" style="margin-right:8px;">Per Question (sec)</label>
+                  <input id="question-time" type="number" min="0" max="60" value="20" class="select clay-input" style="width:110px"
+                    aria-label="Question Time (seconds)" />
+                  <button id="enable-timer-btn" type="button" class="secondary timer-toggle-btn"><svg class="clay-icon" style="margin-right:4px;"><use href="#icon-timer"/></svg>Question Timer: ON</button>
+                </div>
+                <label for="difficulty" class="subtitle" style="margin-top:8px; display:block;">Difficulty</label>
+                <div class="controls">
+                  <select id="difficulty" class="select clay-input" aria-label="Difficulty">
+                    <option value="All">All Difficulties</option>
+                    <option value="normal" selected>Normal</option>
+                    <option value="hard">Hard</option>
+                  </select>
+                </div>
+                <div class="controls" style="margin-top:8px; flex-wrap:wrap; gap:8px;">
+                  <label class="subtitle" for="num-questions" style="margin-right:8px;">Number of Questions</label>
+                  <input id="num-questions" type="number" min="1" max="50" value="10" class="select clay-input" style="width:110px"
+                    aria-label="Number of Questions" />
+                </div>
+                <button id="btn-start" class="primary clay-btn-primary" type="button">Begin round <span class="study-arrow" aria-hidden="true"></span></button>
+              </div>
+            </details>
+          </div>
+
+          <div class="study-scene">
+            <svg class="study-book" viewBox="0 0 520 320" aria-hidden="true" focusable="false">
+              <defs>
+                <pattern id="study-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                  <path d="M20 0H0V20" fill="none" stroke="#c5ac7e" stroke-opacity=".22"/>
+                </pattern>
+                <linearGradient id="study-paper" x2="1" y2="0">
+                  <stop stop-color="#fff6df"/><stop offset=".49" stop-color="#e3cda6"/><stop offset=".57" stop-color="#fff7e3"/><stop offset="1" stop-color="#efdbb7"/>
+                </linearGradient>
+              </defs>
+              <rect x="19" y="18" width="482" height="284" rx="18" fill="url(#study-grid)" stroke="#b2956d" stroke-opacity=".45"/>
+              <circle cx="255" cy="157" r="116" fill="#d2a969" opacity=".23"/>
+              <path d="M56 78l7 7-7 7-7-7zm405-6 5 5-5 5-5-5zM91 238l4 4-4 4-4-4z" fill="#926142" opacity=".72"/>
+              <ellipse cx="254" cy="245" rx="183" ry="20" fill="#291d16" opacity=".18"/>
+              <g transform="rotate(-9 255 158)">
+                <path d="M83 96c67-27 119-25 172 4 53-29 105-31 172-4v134c-66-17-121-13-172 12-51-25-106-29-172-12z" fill="#354734" stroke="#293428" stroke-width="3"/>
+                <path d="M92 86c70-24 117-20 163 10 46-30 93-34 163-10v129c-65-15-117-11-163 16-46-27-98-31-163-16z" fill="#ccae83"/>
+                <path d="M94 77c70-24 117-20 161 10 44-30 91-34 161-10v128c-64-15-115-11-161 16-46-27-97-31-161-16z" fill="url(#study-paper)" stroke="#8b7151" stroke-width="2"/>
+                <path d="M255 87v134" stroke="#8b7151" stroke-width="1.5" opacity=".7"/>
+                <path d="M118 114c43-9 76-4 113 15m-113 1c37-8 73-3 110 15m-110 1c43-8 75-2 113 17m-113-1c43-8 73-2 100 11m63-55c37-19 74-23 112-15m-112 30c30-16 70-22 110-15m-110 31c37-19 78-22 109-15m-109 30c28-15 54-19 83-17" fill="none" stroke="#836343" stroke-width="2" stroke-linecap="round" opacity=".54"/>
+                <path d="M369 73v77l-12-10-12 11V77z" fill="#a14835"/>
+              </g>
+            </svg>
+            <button id="btn-daily" class="study-daily" type="button">
+              <span class="study-daily-label"><svg class="clay-icon" aria-hidden="true"><use href="#icon-star-filled"/></svg> FIVE QUESTIONS</span>
+              <strong>Daily Challenge</strong>
+              <span class="study-daily-link">Play today’s round <span class="study-arrow" aria-hidden="true"></span></span>
+            </button>
+          </div>
         </div>
-        <div class="grid">
-          <div class="welcome-setup">
-            <label for="category" class="subtitle">Scripture Category</label>
-            <div class="controls">
-              <select id="category" class="select clay-input" aria-label="Category">
-                <option value="All">All Categories</option>
-                <option value="Hebrew-Aramaic Scriptures">Hebrew-Aramaic Scriptures</option>
-                <option value="Christian Greek Scriptures">Christian Greek Scriptures</option>
-              </select>
-            </div>
-            <div class="controls" style="margin-top:8px; flex-wrap:wrap; gap:8px;">
-              <label class="subtitle" for="round-time" style="margin-right:8px;">Time Limit</label>
-              <input id="round-time" type="number" min="0" max="30" value="3" class="select clay-input" style="width:110px"
-                aria-label="Round Time (minutes)" />
-              <button id="enable-round-timer-btn" type="button" class="secondary timer-toggle-btn"><svg class="clay-icon" style="margin-right:4px;"><use href="#icon-timer"/></svg>Round Timer: ON</button>
-            </div>
-            <div class="controls" style="margin-top:8px; flex-wrap:wrap; gap:8px;">
-              <label class="subtitle" for="question-time" style="margin-right:8px;">Per Question (sec)</label>
-              <input id="question-time" type="number" min="0" max="60" value="20" class="select clay-input" style="width:110px"
-                aria-label="Question Time (seconds)" />
-              <button id="enable-timer-btn" type="button" class="secondary timer-toggle-btn"><svg class="clay-icon" style="margin-right:4px;"><use href="#icon-timer"/></svg>Question Timer: ON</button>
-            </div>
-            <label for="difficulty" class="subtitle" style="margin-top:8px; display:block;">Difficulty</label>
-            <div class="controls">
-              <select id="difficulty" class="select clay-input" aria-label="Difficulty">
-                <option value="All">All Difficulties</option>
-                <option value="normal" selected>Normal</option>
-                <option value="hard">Hard</option>
-              </select>
-            </div>
-            <div class="controls" style="margin-top:8px; flex-wrap:wrap; gap:8px;">
-              <label class="subtitle" for="num-questions" style="margin-right:8px;">Number of Questions</label>
-              <input id="num-questions" type="number" min="1" max="50" value="10" class="select clay-input" style="width:110px"
-                aria-label="Number of Questions" />
-            </div>
-          </div>
 
-          <div class="controls welcome-actions">
-            <button id="btn-start" class="primary clay-btn-primary"><svg class="clay-icon" style="margin-right:6px;"><use href="#icon-scroll"/></svg>Start Quiz</button>
-            <button id="btn-daily" class="secondary clay-btn-amber" title="5 random questions for today"><svg class="clay-icon" style="margin-right:6px;"><use href="#icon-star-filled"/></svg>Daily Challenge</button>
-          </div>
-
-          <div class="stats" id="welcome-stats">
-            <div class="stat">
-              <div class="big" id="best-score">0</div>
-              <div class="label">Best Score</div>
+        <div class="study-shelf">
+          <section class="study-feature" aria-labelledby="study-feature-title">
+            <p class="study-kicker">A QUICK WARM-UP</p>
+            <h3 id="study-feature-title">Who asked Jehovah for an obedient heart?</h3>
+            <details class="study-answer">
+              <summary>Reveal the answer</summary>
+              <p><strong>Solomon.</strong> <span>1 Kings 3:5–12</span></p>
+            </details>
+          </section>
+          <section class="study-progress" aria-labelledby="study-progress-title">
+            <h3 id="study-progress-title">Personal best</h3>
+            <div class="stats" id="welcome-stats">
+              <div class="stat">
+                <div class="big" id="best-score">0</div>
+                <div class="label">Best Score</div>
+              </div>
+              <div class="stat">
+                <div class="big" id="best-accuracy">0%</div>
+                <div class="label">Best Accuracy</div>
+              </div>
+              <div class="stat">
+                <div class="big" id="longest-streak-best">0</div>
+                <div class="label">Best Streak</div>
+              </div>
             </div>
-            <div class="stat">
-              <div class="big" id="best-accuracy">0%</div>
-              <div class="label">Best Accuracy</div>
-            </div>
-            <div class="stat">
-              <div class="big" id="longest-streak-best">0</div>
-              <div class="label">Best Streak</div>
-            </div>
-          </div>
+            <details id="welcome-saved" class="study-saved">
+              <summary><svg class="clay-icon" aria-hidden="true"><use href="#icon-star-outline"/></svg> Saved questions <span class="study-chevron" aria-hidden="true"></span></summary>
+              <div id="welcome-bookmark-view"></div>
+            </details>
+          </section>
         </div>
       </section>
 

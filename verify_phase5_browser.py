@@ -37,8 +37,10 @@ def exercise(browser, name, width):
     page.route("**/*", serve)
     page.goto(ORIGIN, wait_until="domcontentloaded")
     page.wait_for_function("document.querySelector('#clay-live-skeleton').hidden")
+    page.locator("#welcome-setup-toggle").click()
     page.locator("#enable-timer-btn").click()
     page.locator("#enable-round-timer-btn").click()
+    page.locator("#welcome-setup-toggle").click()
     page.locator("#btn-daily").click()
     questions = page.evaluate("state.questions.map(q => [q.question, q.options])")
     assert len(questions) == len({q[0] for q in questions}) == 5
