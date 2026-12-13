@@ -39,6 +39,7 @@
         container = document.createElement('div');
         container.id = 'toast-container';
         container.className = 'toast-container';
+        container.setAttribute('role', 'status');
         document.body.appendChild(container);
       }
       const t = document.createElement('div');
@@ -58,48 +59,78 @@
     else sessionStorage.removeItem('adminKey');
   }
 
-  // Custom Confirm Modal Helper
-  function showConfirm(msg) { // Add Enter key handling for modal
-    document.addEventListener('keydown', (e) => {
-      const modal = document.getElementById('custom-modal');
-      if (e.key === 'Enter' && modal && modal.style.display !== 'none') {
-        e.preventDefault();
-        document.getElementById('modal-confirm').click();
-      }
-    });
-    return new Promise((resolve) => {
-      const modal = document.getElementById('custom-modal');
-      const titleEl = document.getElementById('modal-title');
-      const msgEl = document.getElementById('modal-msg');
-      const btnCancel = document.getElementById('modal-cancel');
-      const btnConfirm = document.getElementById('modal-confirm');
-
-      titleEl.textContent = 'Please Confirm'; // Default title
-      msgEl.textContent = msg;
-
-      modal.style.display = 'flex'; // Show modal using flex for centering
-
-      const cleanup = () => {
-        modal.style.display = 'none';
-        btnCancel.removeEventListener('click', onCancel);
-        btnConfirm.removeEventListener('click', onConfirm);
-      };
-
-      const onConfirm = () => { cleanup(); resolve(true); };
-      const onCancel = () => { cleanup(); resolve(false); };
-
-      btnCancel.addEventListener('click', onCancel);
-      btnConfirm.addEventListener('click', onConfirm);
+  function showConfirm(msg) {
+    const modal = document.getElementById('custom-modal');
+    if (modal.open) return Promise.resolve(false);
+    const trigger = document.activeElement;
+    const confirm = document.getElementById('modal-confirm');
+    document.getElementById('modal-msg').textContent = msg;
+    const destructive = /delete/i.test(msg);
+    confirm.className = destructive ? 'danger' : 'primary';
+    confirm.textContent = destructive ? 'Delete' : 'Confirm';
+    modal.returnValue = '';
+    return new Promise(resolve => {
+      modal.addEventListener('close', () => {
+        if (trigger?.isConnected) trigger.focus();
+        resolve(modal.returnValue === 'confirm');
+      }, { once: true });
+      modal.showModal();
     });
   }
 
   function requireAuthUI() {
-    const key = getAdminKey();
-    if (!key) {
-      loginSection.style.display = 'block';
-    } else {
-      loginSection.style.display = 'none';
-    }
+    const ready = Boolean(getAdminKey());
+    loginSection.hidden = ready;
+    document.getElementById('admin-workspace').hidden = !ready;
+  }
+
+  const bodyMessages = new Map([[body, 5], [reportsBody, 4], [feedbackBody, 5], [searchBody, 4]]);
+  function showRowsMessage(target, message) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    row.className = 'table-message';
+    row.setAttribute('role', 'row');
+    cell.setAttribute('role', 'cell');
+    cell.colSpan = bodyMessages.get(target);
+    cell.textContent = message;
+    row.append(cell);
+    target.replaceChildren(row);
+    if (target === body) updateSelection();
+  }
+
+  function updateSelection() {
+    const boxes = [...body.querySelectorAll('.q-select')];
+    const selected = boxes.filter(box => box.checked).length;
+    selectAllBox.disabled = boxes.length === 0;
+    selectAllBox.checked = boxes.length > 0 && boxes.length === selected;
+    selectAllBox.indeterminate = selected > 0 && selected < boxes.length;
+    btnApproveSelected.disabled = selected === 0;
+    btnDeleteSelected.disabled = selected === 0;
+    document.getElementById('selection-count').textContent = selected ? `${selected} selected` : '';
+  }
+
+  function wireDisclosure(summary, details, id) {
+    summary.setAttribute('role', 'row');
+    details.setAttribute('role', 'row');
+    for (const cell of [...summary.cells, ...details.cells]) cell.setAttribute('role', 'cell');
+    details.id = id;
+    const button = summary.querySelector('.expand-btn');
+    button.setAttribute('aria-controls', id);
+    button.setAttribute('aria-expanded', 'false');
+    button.textContent = 'Details';
+    button.addEventListener('click', () => {
+      const open = button.getAttribute('aria-expanded') === 'true';
+      details.hidden = open;
+      button.setAttribute('aria-expanded', String(!open));
+      button.textContent = open ? 'Details' : 'Close';
+    });
+  }
+
+  function statusBadge(value, fallback) {
+    const status = String(value || fallback).toUpperCase();
+    const known = { PENDING: 'pending', APPROVED: 'approved', 'IN FILE': 'in-file', OPEN: 'open', RESOLVED: 'resolved' };
+    const supported = Object.hasOwn(known, status);
+    return `<span class="status-badge status-${supported ? known[status] : 'neutral'}">${escapeHtml(status)}</span>`;
   }
 
   pwdInput.addEventListener('keydown', event => {
@@ -110,6 +141,7 @@
     if (response.status === 401) {
       setAdminKey(null);
       requireAuthUI();
+      loginMsg.textContent = 'Your session ended. Sign in again.';
       throw new Error('Sign in again to continue.');
     }
     if (!response.ok) throw new Error(fallback);
@@ -120,6 +152,7 @@
     loginMsg.textContent = '';
     const pwd = pwdInput.value || '';
     if (!pwd) { loginMsg.textContent = 'Enter password'; return; }
+    btnDoLogin.disabled = true;
     try {
       const res = await fetch(API_BASE + '/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pwd }) });
       if (!res.ok) throw new Error('Login failed');
@@ -128,26 +161,28 @@
         setAdminKey(j.admin_key);
         pwdInput.value = '';
         requireAuthUI();
+        document.querySelector('#admin-main section:not([hidden]) h1')?.focus();
         loadQuestions();
         loadReports();
         loadFeedback();
       }
       else throw new Error(j.message || 'Invalid response');
     } catch (err) { loginMsg.textContent = err.message; }
+    finally { btnDoLogin.disabled = false; }
   }
 
   async function loadQuestions() {
-    body.innerHTML = '<tr><td colspan="9">Loading…</td></tr>';
+    showRowsMessage(body, 'Loading submissions…');
     try {
       const res = await fetch(API_BASE + '/admin/questions', { headers: { 'Admin-Key': getAdminKey() } });
       const list = await readAdminResponse(res, 'Failed to load questions');
       renderList(list || []);
-    } catch (err) { body.innerHTML = `<tr><td colspan="9">Error: ${escapeHtml(err.message)}</td></tr>`; }
+    } catch (err) { showRowsMessage(body, err.message); }
   }
 
   function renderList(list, targetBody = body) {
     if (!list || list.length === 0) {
-      targetBody.innerHTML = `<tr><td colspan="10">No questions found.</td></tr>`;
+      showRowsMessage(targetBody, 'No questions found.');
       return;
     }
     targetBody.innerHTML = '';
@@ -159,51 +194,51 @@
       const summary = document.createElement('tr');
       summary.className = 'q-summary';
       summary.innerHTML = `
-        ${targetBody === body ? `<td data-label="Select"><input type="checkbox" class="q-select" data-id="${q.id}" /></td>` : ''}
-        <td data-label="ID">${q.id}</td>
-        <td data-label="Question Content" style="width:100%"><div class="q-text">${escapeHtml(q.question || '')}</div></td>
+        ${targetBody === body ? `<td data-label="Select"><input type="checkbox" aria-label="Select question ${escapeHtml(q.id)}" class="q-select" data-id="${escapeHtml(q.id)}" /></td>` : ''}
+        <td data-label="ID">${escapeHtml(q.id)}</td>
+        <td data-label="Question Content"><div class="q-text">${escapeHtml(q.question || '')}</div></td>
         <td data-label="Status" class="status-col">
-          <span class="status-badge status-${(q.status || 'PENDING').toLowerCase().replace(' ', '-')}">${q.status || 'PENDING'}</span>
+          ${statusBadge(q.status, 'PENDING')}
         </td>
         <td data-label="Expand" class="controls">
-          <button data-action="toggle" data-id="${q.id}" class="expand-btn">▾</button>
+          <button data-action="toggle" data-id="${escapeHtml(q.id)}" class="expand-btn">Details</button>
         </td>
       `;
 
       // Details row: hidden by default, contains the full editable fields + actions
       const details = document.createElement('tr');
       details.className = 'expanded-row';
-      details.style.display = 'none';
+      details.hidden = true;
       details.innerHTML = `
-        <td colspan="5">
+        <td colspan="${targetBody === body ? 5 : 4}">
           <div class="expanded-grid">
             <div class="col left">
               <label class="subtitle">Question</label>
-              <textarea data-field="question" data-id="${q.id}" style="width:100%;min-height:80px" ${isFile ? 'readonly' : ''}>${escapeHtml(q.question || '')}</textarea>
+              <textarea aria-label="Question" data-field="question" data-id="${escapeHtml(q.id)}" style="width:100%;min-height:80px" ${isFile ? 'readonly' : ''}>${escapeHtml(q.question || '')}</textarea>
+              <div class="field-block"><label class="subtitle">Reference</label><input aria-label="Reference" data-field="reference" data-id="${escapeHtml(q.id)}" value="${escapeHtml(q.reference || '')}" style="width:100%" ${isFile ? 'readonly' : ''} /></div>
+              <div class="field-block"><label class="subtitle">Fact</label><input aria-label="Fact" data-field="fact" data-id="${escapeHtml(q.id)}" value="${escapeHtml(q.fact || '')}" style="width:100%" ${isFile ? 'readonly' : ''} /></div>
             </div>
             <div class="col right">
               <label class="subtitle">Options</label>
-              <div><input data-field="option_a" data-id="${q.id}" value="${escapeHtml(q.option_a || '')}" style="width:100%" ${isFile ? 'readonly' : ''} /></div>
-              <div><input data-field="option_b" data-id="${q.id}" value="${escapeHtml(q.option_b || '')}" style="width:100%" ${isFile ? 'readonly' : ''} /></div>
-              <div><input data-field="option_c" data-id="${q.id}" value="${escapeHtml(q.option_c || '')}" style="width:100%" ${isFile ? 'readonly' : ''} /></div>
-              <div><input data-field="option_d" data-id="${q.id}" value="${escapeHtml(q.option_d || '')}" style="width:100%" ${isFile ? 'readonly' : ''} /></div>
+              <div><input aria-label="Option A" data-field="option_a" data-id="${escapeHtml(q.id)}" value="${escapeHtml(q.option_a || '')}" style="width:100%" ${isFile ? 'readonly' : ''} /></div>
+              <div><input aria-label="Option B" data-field="option_b" data-id="${escapeHtml(q.id)}" value="${escapeHtml(q.option_b || '')}" style="width:100%" ${isFile ? 'readonly' : ''} /></div>
+              <div><input aria-label="Option C" data-field="option_c" data-id="${escapeHtml(q.id)}" value="${escapeHtml(q.option_c || '')}" style="width:100%" ${isFile ? 'readonly' : ''} /></div>
+              <div><input aria-label="Option D" data-field="option_d" data-id="${escapeHtml(q.id)}" value="${escapeHtml(q.option_d || '')}" style="width:100%" ${isFile ? 'readonly' : ''} /></div>
               <div style="margin-top:8px">
                 <label class="subtitle">Correct</label>
-                <select data-field="correct_index" data-id="${q.id}" ${isFile ? 'disabled' : ''}>
+                <select aria-label="Correct option" data-field="correct_index" data-id="${escapeHtml(q.id)}" ${isFile ? 'disabled' : ''}>
                   <option value="0" ${q.correct_index == 0 ? 'selected' : ''}>A</option>
                   <option value="1" ${q.correct_index == 1 ? 'selected' : ''}>B</option>
                   <option value="2" ${q.correct_index == 2 ? 'selected' : ''}>C</option>
                   <option value="3" ${q.correct_index == 3 ? 'selected' : ''}>D</option>
                 </select>
               </div>
-              <div style="margin-top:8px"><label class="subtitle">Category</label><input data-field="category" data-id="${q.id}" value="${escapeHtml(normalizeScriptureCategory(q.category) ?? q.category)}" style="width:100%" ${isFile ? 'readonly' : ''} /></div>
-              <div style="margin-top:8px"><label class="subtitle">Reference</label><input data-field="reference" data-id="${q.id}" value="${escapeHtml(q.reference || '')}" style="width:100%" ${isFile ? 'readonly' : ''} /></div>
-              <div style="margin-top:8px"><label class="subtitle">Fact</label><input data-field="fact" data-id="${q.id}" value="${escapeHtml(q.fact || '')}" style="width:100%" ${isFile ? 'readonly' : ''} /></div>
-              <div style="margin-top:12px; display:flex; gap:8px;">
+              <div style="margin-top:8px"><label class="subtitle">Category</label><input aria-label="Scripture category" data-field="category" data-id="${escapeHtml(q.id)}" value="${escapeHtml(normalizeScriptureCategory(q.category) ?? q.category)}" style="width:100%" ${isFile ? 'readonly' : ''} /></div>
+              <div class="row-actions">
                 ${!isFile ? `
-                  <button data-action="save" data-id="${q.id}" class="primary">Save</button>
-                  ${!isApproved ? `<button data-action="approve" data-id="${q.id}" class="secondary">Approve</button>` : ''}
-                  <button data-action="del" data-id="${q.id}" class="danger">Delete</button>
+                  <button data-action="save" data-id="${escapeHtml(q.id)}" class="primary">Save</button>
+                  ${!isApproved ? `<button data-action="approve" data-id="${escapeHtml(q.id)}" class="secondary">Approve</button>` : ''}
+                  <button data-action="del" data-id="${escapeHtml(q.id)}" class="danger">Delete</button>
                 ` : `<span style="font-size:12px; color:var(--text-2);">Source: questions.js</span>`}
               </div>
             </div>
@@ -211,41 +246,38 @@
         </td>
       `;
 
-      // Toggle handler
-      summary.querySelectorAll('button[data-action="toggle"]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const open = details.style.display !== 'none';
-          details.style.display = open ? 'none' : 'table-row';
-          btn.textContent = open ? '▾' : '▴';
-        });
-      });
+      wireDisclosure(summary, details, `${targetBody.id}-details-${escapeHtml(q.id)}`);
 
       targetBody.appendChild(summary);
       targetBody.appendChild(details);
     });
 
+    if (targetBody === body) updateSelection();
+
     // Attach handlers for action buttons in the whole table body
-    targetBody.querySelectorAll('button[data-action]').forEach(btn => {
+    targetBody.querySelectorAll('.expanded-row button[data-action]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         const id = btn.dataset.id;
         const action = btn.dataset.action;
-        if (action === 'save') saveQuestion(id);
+        if (action === 'save') saveQuestion(id, btn.closest('.expanded-row'));
         if (action === 'approve') approveQuestion(id);
         if (action === 'del') deleteQuestion(id);
       });
     });
   }
 
-  async function saveQuestion(id) {
-    const fields = collectFieldsFor(id);
+  async function saveQuestion(id, row) {
+    const fields = collectFieldsFor(row);
     try {
       const res = await fetch(`${API_BASE}/admin/edit/${id}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Admin-Key': getAdminKey() },
         body: JSON.stringify(fields)
       });
-      if (!res.ok) throw new Error('Save failed');
-      showToast('Changes saved locally (DB)', 'success');
+      await readAdminResponse(res, 'Save failed');
+      showToast('Changes saved', 'success');
+      const preview = row.previousElementSibling?.querySelector('.q-text');
+      if (preview && fields.question) preview.textContent = fields.question;
       // If we are in search mode, we don't necessarily want to reload everything, 
       // but we should update the in-memory allQuestions if we want search to stay current.
       const q = allQuestions.find(x => String(x.id) === String(id));
@@ -255,7 +287,7 @@
 
   async function loadAllData() {
     if (!searchBody) return;
-    searchBody.innerHTML = '<tr><td colspan="10">Loading all data...</td></tr>';
+    showRowsMessage(searchBody, 'Loading question bank…');
     try {
       // 1. Fetch from DB
       const res = await fetch(API_BASE + '/admin/questions', { headers: { 'Admin-Key': getAdminKey() } });
@@ -286,7 +318,9 @@
       allQuestions = [...dbQs, ...fileQs];
       runSearch();
     } catch (err) {
-      searchBody.innerHTML = `<tr><td colspan="10">Error loading data: ${escapeHtml(err.message)}. Showing file data if available.</td></tr>`;
+      showRowsMessage(searchBody, err.message);
+      if (!getAdminKey()) return;
+      showToast('The live bank is unavailable. Showing bundled questions.', 'warning');
       if (typeof bibleQuestions !== 'undefined') {
         allQuestions = bibleQuestions.map((q, idx) => ({
           ...q, id: `F-${idx + 1}`, status: 'IN FILE', source: 'File',
@@ -331,11 +365,11 @@
     renderList(filtered, searchBody);
   }
 
-  function collectFieldsFor(id) {
+  function collectFieldsFor(row) {
     const rowFields = {};
     const selectors = ['question', 'option_a', 'option_b', 'option_c', 'option_d', 'correct_index', 'category', 'reference', 'fact'];
     selectors.forEach(f => {
-      const el = document.querySelector(`[data-field="${f}"][data-id="${id}"]`);
+      const el = row.querySelector(`[data-field="${f}"]`);
       if (!el) return;
       if (el.tagName === 'SELECT' || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') rowFields[f] = el.value;
     });
@@ -346,14 +380,19 @@
 
 
 
+  function refreshQuestionViews() {
+    loadQuestions();
+    if (!document.getElementById('search-section').hidden) loadAllData();
+  }
+
   async function approveQuestion(id, reload = true) {
     try {
       const res = await fetch(`${API_BASE}/admin/approve/${id}`, { method: 'POST', headers: { 'Admin-Key': getAdminKey() } });
       if (!res.ok) throw new Error('Approve failed');
       const j = await res.json();
       showToast(j.message || 'Approved', 'success');
-      if (reload) loadQuestions();
-    } catch (err) { alert('Approve error: ' + err.message); }
+      if (reload) refreshQuestionViews();
+    } catch (err) { showToast(err.message, 'error'); }
   }
 
   async function deleteQuestion(id, reload = true) {
@@ -367,8 +406,8 @@
       if (!res.ok) throw new Error('Delete failed');
       const j = await res.json();
       showToast(j.message || 'Deleted', 'success');
-      if (reload) loadQuestions();
-    } catch (err) { alert('Delete error: ' + err.message); }
+      if (reload) refreshQuestionViews();
+    } catch (err) { showToast(err.message, 'error'); }
   }
 
   async function approveSelected() {
@@ -401,42 +440,42 @@
 
   async function loadReports() {
     if (!reportsBody) return;
-    reportsBody.innerHTML = '<tr><td colspan="6">Loading...</td></tr>';
+    showRowsMessage(reportsBody, 'Loading reports…');
     try {
       const res = await fetch(API_BASE + '/admin/reports', { headers: { 'Admin-Key': getAdminKey() } });
       const list = await readAdminResponse(res, 'Failed to load reports');
       renderReports(list || []);
-    } catch (err) { reportsBody.innerHTML = `<tr><td colspan="6">Error: ${escapeHtml(err.message)}</td></tr>`; }
+    } catch (err) { showRowsMessage(reportsBody, err.message); }
   }
 
   async function loadFeedback() {
     if (!feedbackBody) return;
-    feedbackBody.innerHTML = '<tr><td colspan="6">Loading...</td></tr>';
+    showRowsMessage(feedbackBody, 'Loading feedback…');
     try {
       const res = await fetch(API_BASE + '/admin/feedback', { headers: { 'Admin-Key': getAdminKey() } });
       const list = await readAdminResponse(res, 'Failed to load feedback');
       renderFeedback(list || []);
-    } catch (err) { feedbackBody.innerHTML = `<tr><td colspan="6">Error: ${escapeHtml(err.message)}</td></tr>`; }
+    } catch (err) { showRowsMessage(feedbackBody, err.message); }
   }
 
   function renderReports(list) {
     if (!reportsBody) return;
-    if (!list || list.length === 0) { reportsBody.innerHTML = '<tr><td colspan="4">No reports.</td></tr>'; return; }
+    if (!list || list.length === 0) { showRowsMessage(reportsBody, 'No reports.'); return; }
     reportsBody.innerHTML = '';
     list.forEach(r => {
       const summary = document.createElement('tr');
       summary.className = 'r-summary';
       const shortQ = (r.question_text || '').length > 180 ? (r.question_text || '').slice(0, 177) + '...' : (r.question_text || 'Unknown');
       summary.innerHTML = `
-        <td data-label="ID">${r.id}</td>
+        <td data-label="ID">${escapeHtml(r.id)}</td>
         <td data-label="Reported Question"><div class="q-text">${escapeHtml(shortQ)}</div></td>
-        <td data-label="Status"><span class="status-badge status-${(r.status || 'OPEN').toLowerCase()}">${r.status}</span></td>
-        <td data-label="Expand" class="controls"><button data-action="toggle-report" data-id="${r.id}" class="expand-btn">▾</button></td>
+        <td data-label="Status">${statusBadge(r.status, 'OPEN')}</td>
+        <td data-label="Expand" class="controls"><button data-action="toggle-report" data-id="${escapeHtml(r.id)}" class="expand-btn">Details</button></td>
       `;
 
       const details = document.createElement('tr');
       details.className = 'expanded-row';
-      details.style.display = 'none';
+      details.hidden = true;
       details.innerHTML = `
         <td colspan="4">
           <div class="expanded-grid">
@@ -448,9 +487,9 @@
             <div class="col right">
               <label class="subtitle">Reported At</label>
               <div class="subtitle">${new Date(r.created_at).toLocaleString()}</div>
-              <div style="margin-top:12px; display:flex; gap:8px;">
-                ${r.status !== 'RESOLVED' ? `<button data-action="resolve" data-id="${r.id}" class="primary">Resolve</button>` : ''}
-                <button data-action="del-report" data-id="${r.id}" class="danger">Delete</button>
+              <div class="row-actions">
+                ${r.status !== 'RESOLVED' ? `<button data-action="resolve" data-id="${escapeHtml(r.id)}" class="primary">Resolve</button>` : ''}
+                <button data-action="del-report" data-id="${escapeHtml(r.id)}" class="danger">Delete</button>
               </div>
             </div>
           </div>
@@ -458,13 +497,7 @@
       `;
 
       // Toggle handler
-      summary.querySelectorAll('button[data-action="toggle-report"]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const open = details.style.display !== 'none';
-          details.style.display = open ? 'none' : 'table-row';
-          btn.textContent = open ? '▾' : '▴';
-        });
-      });
+      wireDisclosure(summary, details, `reports-details-${escapeHtml(r.id)}`);
 
       reportsBody.appendChild(summary);
       reportsBody.appendChild(details);
@@ -481,23 +514,23 @@
 
   function renderFeedback(list) {
     if (!feedbackBody) return;
-    if (!list || list.length === 0) { feedbackBody.innerHTML = '<tr><td colspan="5">No feedback yet.</td></tr>'; return; }
+    if (!list || list.length === 0) { showRowsMessage(feedbackBody, 'No feedback yet.'); return; }
     feedbackBody.innerHTML = '';
     list.forEach(item => {
       const summary = document.createElement('tr');
       summary.className = 'r-summary';
       const shortMsg = (item.message || '').length > 180 ? (item.message || '').slice(0, 177) + '...' : (item.message || 'No message');
       summary.innerHTML = `
-        <td data-label="ID">${item.id}</td>
+        <td data-label="ID">${escapeHtml(item.id)}</td>
         <td data-label="Type"><span class="status-badge">${escapeHtml(item.type || 'BUG')}</span></td>
         <td data-label="Feedback"><div class="q-text">${escapeHtml(shortMsg)}</div></td>
-        <td data-label="Status"><span class="status-badge status-${(item.status || 'OPEN').toLowerCase()}">${item.status || 'OPEN'}</span></td>
-        <td data-label="Expand" class="controls"><button data-action="toggle-feedback" data-id="${item.id}" class="expand-btn">▾</button></td>
+        <td data-label="Status">${statusBadge(item.status, 'OPEN')}</td>
+        <td data-label="Expand" class="controls"><button data-action="toggle-feedback" data-id="${escapeHtml(item.id)}" class="expand-btn">Details</button></td>
       `;
 
       const details = document.createElement('tr');
       details.className = 'expanded-row';
-      details.style.display = 'none';
+      details.hidden = true;
       details.innerHTML = `
         <td colspan="5">
           <div class="expanded-grid">
@@ -509,22 +542,16 @@
             <div class="col right">
               <label class="subtitle">Submitted At</label>
               <div class="subtitle">${item.created_at ? new Date(item.created_at).toLocaleString() : 'Unknown'}</div>
-              <div style="margin-top:12px; display:flex; gap:8px;">
-                ${(item.status || 'OPEN') !== 'RESOLVED' ? `<button data-action="resolve-feedback" data-id="${item.id}" class="primary">Resolve</button>` : ''}
-                <button data-action="del-feedback" data-id="${item.id}" class="danger">Delete</button>
+              <div class="row-actions">
+                ${(item.status || 'OPEN') !== 'RESOLVED' ? `<button data-action="resolve-feedback" data-id="${escapeHtml(item.id)}" class="primary">Resolve</button>` : ''}
+                <button data-action="del-feedback" data-id="${escapeHtml(item.id)}" class="danger">Delete</button>
               </div>
             </div>
           </div>
         </td>
       `;
 
-      summary.querySelectorAll('button[data-action="toggle-feedback"]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const open = details.style.display !== 'none';
-          details.style.display = open ? 'none' : 'table-row';
-          btn.textContent = open ? '▾' : '▴';
-        });
-      });
+      wireDisclosure(summary, details, `feedback-details-${escapeHtml(item.id)}`);
 
       feedbackBody.appendChild(summary);
       feedbackBody.appendChild(details);
@@ -590,7 +617,6 @@
   }
 
   // Wire UI
-  // Wire UI
   btnRefresh.addEventListener('click', () => loadQuestions());
   if (btnRefreshReports) btnRefreshReports.addEventListener('click', () => loadReports());
   if (btnRefreshFeedback) btnRefreshFeedback.addEventListener('click', () => loadFeedback());
@@ -601,12 +627,14 @@
   if (searchCategory) searchCategory.addEventListener('change', runSearch);
 
 
-  if (selectAllBox) {
-    selectAllBox.addEventListener('change', (e) => {
-      const checked = e.target.checked;
-      document.querySelectorAll('.q-select').forEach(cb => cb.checked = checked);
-    });
-  }
+  selectAllBox.addEventListener('change', event => {
+    for (const box of body.querySelectorAll('.q-select')) box.checked = event.target.checked;
+    updateSelection();
+  });
+  body.addEventListener('change', event => {
+    if (event.target.matches('.q-select')) updateSelection();
+  });
+  updateSelection();
 
   if (btnApproveSelected) btnApproveSelected.addEventListener('click', approveSelected);
   if (btnDeleteSelected) btnDeleteSelected.addEventListener('click', deleteSelected);
@@ -614,35 +642,25 @@
   btnBack.addEventListener('click', () => { window.location.href = 'index.html'; });
   btnDoLogin.addEventListener('click', doLogin);
 
-  // Tabs
-  const tabQ = document.getElementById('tab-questions');
-  const tabR = document.getElementById('tab-reports');
-  const tabF = document.getElementById('tab-feedback');
-  const tabS = document.getElementById('tab-search');
-  const secQ = document.getElementById('questions-section');
-  const secR = document.getElementById('reports-section');
-  const secF = document.getElementById('feedback-section');
-  const secS = document.getElementById('search-section');
-
-  if (tabQ && tabR && tabF && tabS) {
-    tabQ.addEventListener('click', () => {
-      tabQ.classList.add('active'); tabR.classList.remove('active'); tabF.classList.remove('active'); tabS.classList.remove('active');
-      secQ.style.display = 'block'; secR.style.display = 'none'; secF.style.display = 'none'; secS.style.display = 'none';
-    });
-    tabR.addEventListener('click', () => {
-      tabR.classList.add('active'); tabQ.classList.remove('active'); tabF.classList.remove('active'); tabS.classList.remove('active');
-      secQ.style.display = 'none'; secR.style.display = 'block'; secF.style.display = 'none'; secS.style.display = 'none';
-      loadReports();
-    });
-    tabF.addEventListener('click', () => {
-      tabF.classList.add('active'); tabQ.classList.remove('active'); tabR.classList.remove('active'); tabS.classList.remove('active');
-      secQ.style.display = 'none'; secR.style.display = 'none'; secF.style.display = 'block'; secS.style.display = 'none';
-      loadFeedback();
-    });
-    tabS.addEventListener('click', () => {
-      tabS.classList.add('active'); tabQ.classList.remove('active'); tabR.classList.remove('active'); tabF.classList.remove('active');
-      secQ.style.display = 'none'; secR.style.display = 'none'; secF.style.display = 'none'; secS.style.display = 'block';
-      loadAllData();
+  const views = [
+    ['tab-questions', 'questions-section'],
+    ['tab-reports', 'reports-section', loadReports],
+    ['tab-feedback', 'feedback-section', loadFeedback],
+    ['tab-search', 'search-section', loadAllData]
+  ].map(([tab, section, load]) => ({
+    tab: document.getElementById(tab), section: document.getElementById(section), load
+  }));
+  for (const view of views) {
+    view.tab.addEventListener('click', () => {
+      for (const entry of views) {
+        const active = entry === view;
+        entry.section.hidden = !active;
+        entry.tab.classList.toggle('active', active);
+        if (active) entry.tab.setAttribute('aria-current', 'true');
+        else entry.tab.removeAttribute('aria-current');
+      }
+      view.section.querySelector('h1').focus();
+      view.load?.();
     });
   }
 
