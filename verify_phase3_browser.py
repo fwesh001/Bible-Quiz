@@ -44,6 +44,7 @@ def run(browser):
 
     page.route("**/*", serve)
     page.goto(ORIGIN, wait_until="domcontentloaded")
+    page.locator("#welcome-setup-toggle").click()
     start = page.locator("#btn-start")
     start.wait_for(state="visible")
     # Play pool: ask for every Hard question so the mocked legacy row cannot be missed by sampling.

@@ -32,7 +32,7 @@ def exercise(browser, width):
 
     page.route("**/*", serve)
     page.goto(ORIGIN, wait_until="domcontentloaded")
-    expect(page.locator("#btn-start")).to_be_visible()
+    page.locator("#welcome-setup-toggle").click()
     page.wait_for_function("document.querySelector('#clay-live-skeleton').hidden")
     page.evaluate("bank => { quizQuestionBank = bank; }", QUESTIONS)
     page.locator("#enable-timer-btn").click()

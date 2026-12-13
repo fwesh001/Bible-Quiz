@@ -94,11 +94,11 @@ def test_viewport(browser, width):
 
     page.route("**/*", serve)
     page.goto(ORIGIN, wait_until="domcontentloaded")
-    page.locator("#btn-start").wait_for(state="visible")
+    page.locator("#welcome-setup-toggle").click()
     assert_stage_width(page, width, "screen-welcome")
     if width >= 1200:
         settings = page.locator(".welcome-setup").bounding_box()
-        action = page.locator(".welcome-actions").bounding_box()
+        action = page.locator(".study-scene").bounding_box()
         assert action["x"] >= settings["x"] + settings["width"]
     page.locator("#num-questions").fill("10")
     page.locator("#btn-start").click()

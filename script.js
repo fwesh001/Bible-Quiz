@@ -295,6 +295,10 @@ loadLiveQuestions();
 function showScreen(name) {
   Object.values(screens).forEach(s => s.classList.remove('active'));
   screens[name].classList.add('active');
+  if (name === 'welcome' && welcomeSaved.open) {
+    state.bookmarks = loadBookmarks();
+    renderBookmarks(welcomeBookmarkView);
+  }
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
@@ -1195,9 +1199,14 @@ controls.volume.addEventListener('input', () => { preferences.audio.masterVolume
 controls.mute.addEventListener('change', () => { preferences.audio.masterMuted = controls.mute.checked; savePreferences(); });
 controls.sfx.addEventListener('change', () => { preferences.audio.sfxEnabled = controls.sfx.checked; savePreferences(); });
 controls.hints.addEventListener('change', () => { preferences.gameplay.hintsAllowed = controls.hints.checked; savePreferences(); });
+function focusWelcomeTimer(input) {
+  if (!screens.welcome.classList.contains('active')) return;
+  document.getElementById('welcome-quiz-setup').open = true;
+  input.focus();
+}
 controls.qTimer.addEventListener('change', () => {
   const g = preferences.gameplay;
-  if (controls.qTimer.value === 'custom') { showSettings(false); if (screens.welcome.classList.contains('active')) els.questionTimeInput.focus(); return; }
+  if (controls.qTimer.value === 'custom') { showSettings(false); focusWelcomeTimer(els.questionTimeInput); return; }
   g.questionTimerEnabled = controls.qTimer.value !== 'off';
   if (g.questionTimerEnabled) g.questionTimerDuration = Number(controls.qTimer.value);
   else if (g.questionTimerDuration === 0) g.questionTimerDuration = 20;
@@ -1205,7 +1214,7 @@ controls.qTimer.addEventListener('change', () => {
 });
 controls.roundTimer.addEventListener('change', () => {
   const g = preferences.gameplay;
-  if (controls.roundTimer.value === 'custom') { showSettings(false); if (screens.welcome.classList.contains('active')) els.roundTimeInput.focus(); return; }
+  if (controls.roundTimer.value === 'custom') { showSettings(false); focusWelcomeTimer(els.roundTimeInput); return; }
   g.roundTimerEnabled = controls.roundTimer.value !== '0';
   if (g.roundTimerEnabled) g.roundTimerDuration = Number(controls.roundTimer.value);
   savePreferences(true);
@@ -1528,14 +1537,26 @@ function toggleBookmark(q, btnEl) {
   if (els.bookmarkView && els.bookmarkView.classList.contains('active')) {
     renderBookmarks();
   }
+  if (welcomeSaved.open) renderBookmarks(welcomeBookmarkView);
 }
 
-function renderBookmarks() {
-  if (!els.bookmarkView) return;
-  els.bookmarkView.innerHTML = '';
+const welcomeSaved = document.getElementById('welcome-saved');
+const welcomeBookmarkView = document.getElementById('welcome-bookmark-view');
+welcomeSaved.addEventListener('toggle', () => {
+  if (!welcomeSaved.open) return;
+  state.bookmarks = loadBookmarks();
+  renderBookmarks(welcomeBookmarkView);
+});
+
+function renderBookmarks(view = els.bookmarkView) {
+  if (!view) return;
+  view.replaceChildren();
 
   if (state.bookmarks.length === 0) {
-    els.bookmarkView.innerHTML = '<div style="padding:20px; text-align:center; color:var(--text-2)">No bookmarks yet.</div>';
+    const empty = document.createElement('p');
+    empty.className = 'subtitle';
+    empty.textContent = 'No bookmarks yet. Tap the star during a quiz to save a question.';
+    view.append(empty);
     return;
   }
 
@@ -1610,7 +1631,7 @@ function renderBookmarks() {
       submitReport(q, reason, reportBox);
     });
 
-    els.bookmarkView.appendChild(div);
+    view.appendChild(div);
   });
 }
 
