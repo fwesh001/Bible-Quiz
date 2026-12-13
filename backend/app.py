@@ -35,7 +35,7 @@ CORS(app, origins=allowed_origins)
 
 _PUBLIC_FILES = frozenset({
     'index.html', 'admin.html', 'style.css', 'admin.css', 'script.js', 'admin.js',
-    'questions.js', 'categories.js', 'hints.js', 'settings.js', 'audio.js',
+    'questions.js', 'categories.js', 'hints.js', 'settings.js', 'audio.js', 'sunset-walk.mp3',
 })
 
 

@@ -172,6 +172,7 @@ function saveBookmarks(arr) { try { localStorage.setItem(STORAGE_KEYS.BOOKMARKS,
 const screens = {
   welcome: $('#screen-welcome'),
   quiz: $('#screen-quiz'),
+  study: $('#screen-study'),
   results: $('#screen-results')
 };
 const els = {
@@ -295,6 +296,7 @@ loadLiveQuestions();
 function showScreen(name) {
   Object.values(screens).forEach(s => s.classList.remove('active'));
   screens[name].classList.add('active');
+  AudioController.setRoundActive(name === 'quiz' || name === 'study');
   if (name === 'welcome' && welcomeSaved.open) {
     state.bookmarks = loadBookmarks();
     renderBookmarks(welcomeBookmarkView);
@@ -1121,7 +1123,9 @@ const timerBtn = document.getElementById('enable-timer-btn');
 const themeMedia = window.matchMedia('(prefers-color-scheme: dark)');
 const controls = {
   theme: $('#setting-theme'), volume: $('#setting-volume'), volumeValue: $('#setting-volume-value'),
-  mute: $('#setting-mute'), sfx: $('#setting-sfx'), qTimer: $('#setting-q-timer'),
+  mute: $('#setting-mute'), sfx: $('#setting-sfx'),
+  music: $('#setting-music'), musicVolume: $('#setting-music-volume'), musicVolumeValue: $('#setting-music-volume-value'),
+  qTimer: $('#setting-q-timer'),
   roundTimer: $('#setting-round-timer'), hints: $('#setting-hints')
 };
 const categoryValues = { all: 'All', hebrew: SCRIPTURE_CATEGORIES.HEBREW, greek: SCRIPTURE_CATEGORIES.GREEK };
@@ -1142,6 +1146,10 @@ function syncSettingsControls() {
   controls.volumeValue.value = `${audio.masterVolume}%`;
   controls.mute.checked = audio.masterMuted;
   controls.sfx.checked = audio.sfxEnabled;
+  controls.music.checked = audio.bgmEnabled;
+  controls.musicVolume.value = audio.bgmVolume;
+  controls.musicVolumeValue.value = `${audio.bgmVolume}%`;
+  controls.musicVolume.disabled = !audio.bgmEnabled;
   controls.hints.checked = g.hintsAllowed;
   controls.qTimer.value = g.questionTimerDuration === 0 ? '0'
     : g.questionTimerEnabled ? preset([10, 15, 20, 30], g.questionTimerDuration) : 'off';
@@ -1198,6 +1206,15 @@ controls.theme.addEventListener('change', () => { preferences.theme = controls.t
 controls.volume.addEventListener('input', () => { preferences.audio.masterVolume = Number(controls.volume.value); savePreferences(); });
 controls.mute.addEventListener('change', () => { preferences.audio.masterMuted = controls.mute.checked; savePreferences(); });
 controls.sfx.addEventListener('change', () => { preferences.audio.sfxEnabled = controls.sfx.checked; savePreferences(); });
+controls.music.addEventListener('change', () => {
+  preferences.audio.bgmEnabled = controls.music.checked;
+  AudioController.unlock();
+  savePreferences();
+});
+controls.musicVolume.addEventListener('input', () => {
+  preferences.audio.bgmVolume = Number(controls.musicVolume.value);
+  savePreferences();
+});
 controls.hints.addEventListener('change', () => { preferences.gameplay.hintsAllowed = controls.hints.checked; savePreferences(); });
 function focusWelcomeTimer(input) {
   if (!screens.welcome.classList.contains('active')) return;
@@ -1542,6 +1559,77 @@ function toggleBookmark(q, btnEl) {
 
 const welcomeSaved = document.getElementById('welcome-saved');
 const welcomeBookmarkView = document.getElementById('welcome-bookmark-view');
+const study = {
+  start: $('#btn-start-study'), position: $('#study-position'), title: $('#study-title'),
+  category: $('#study-category'), question: $('#study-question'), reveal: $('#study-reveal'),
+  answer: $('#study-answer'), ref: $('#study-reference'), fact: $('#study-fact'),
+  show: $('#btn-reveal-study'), prev: $('#btn-prev-study'), next: $('#btn-next-study'),
+  exit: $('#btn-exit-study')
+};
+let studyCards = [];
+let studyIndex = 0;
+const revealedCards = new Set();
+
+function studyable(q) {
+  return Number.isInteger(q.correct) && typeof q.options[q.correct] === 'string' &&
+    q.options[q.correct].trim().length > 0;
+}
+
+function renderStudyCard() {
+  const card = studyCards[studyIndex];
+  const revealed = revealedCards.has(studyIndex);
+  study.position.textContent = `Question ${studyIndex + 1} of ${studyCards.length}`;
+  study.category.textContent = scriptureCategoryLabel(card.category);
+  study.question.textContent = card.question;
+  study.answer.textContent = card.options[card.correct];
+  study.ref.textContent = card.reference || 'No Scripture reference saved for this question.';
+  study.fact.textContent = card.fact || '';
+  study.fact.hidden = !card.fact;
+  study.show.hidden = revealed;
+  study.show.setAttribute('aria-expanded', String(revealed));
+  study.reveal.hidden = !revealed;
+  study.prev.disabled = studyIndex === 0;
+  study.next.disabled = !revealed;
+  study.next.textContent = studyIndex === studyCards.length - 1 ? 'Finish study' : 'Next question';
+}
+
+function exitStudy() {
+  studyCards = [];
+  revealedCards.clear();
+  showScreen('welcome');
+  welcomeSaved.querySelector('summary').focus();
+}
+
+study.start.addEventListener('click', () => {
+  studyCards = loadBookmarks().filter(studyable);
+  if (!studyCards.length) return;
+  studyIndex = 0;
+  revealedCards.clear();
+  AudioController.unlock();
+  renderStudyCard();
+  showScreen('study');
+  study.title.focus();
+});
+study.show.addEventListener('click', () => {
+  revealedCards.add(studyIndex);
+  renderStudyCard();
+  study.answer.focus();
+});
+study.prev.addEventListener('click', () => {
+  if (studyIndex === 0) return;
+  studyIndex--;
+  renderStudyCard();
+  study.question.focus();
+});
+study.next.addEventListener('click', () => {
+  if (!revealedCards.has(studyIndex)) return;
+  if (studyIndex === studyCards.length - 1) { exitStudy(); return; }
+  studyIndex++;
+  renderStudyCard();
+  study.question.focus();
+});
+study.exit.addEventListener('click', exitStudy);
+
 welcomeSaved.addEventListener('toggle', () => {
   if (!welcomeSaved.open) return;
   state.bookmarks = loadBookmarks();
@@ -1550,6 +1638,7 @@ welcomeSaved.addEventListener('toggle', () => {
 
 function renderBookmarks(view = els.bookmarkView) {
   if (!view) return;
+  if (view === welcomeBookmarkView) study.start.disabled = !state.bookmarks.some(studyable);
   view.replaceChildren();
 
   if (state.bookmarks.length === 0) {
