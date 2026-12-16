@@ -5,6 +5,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <title>Admin — Bible Quiz</title>
+  <meta name="description" content="Editorial workspace for reviewing Bible Quiz question submissions." />
+  <meta name="theme-color" content="#5b21b6" />
+  <meta name="robots" content="noindex" />
   <link rel="stylesheet" href="admin.css" />
 </head>
 
@@ -44,7 +47,7 @@
       <aside class="workspace-rail">
         <nav id="nav-tabs" aria-label="Editorial workspace">
           <p class="nav-label">Review inbox</p>
-          <button id="tab-questions" aria-controls="questions-section" aria-current="true" class="active">
+          <button type="button" id="tab-questions" aria-controls="questions-section" aria-current="true" class="active">
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round">
               <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
@@ -52,7 +55,7 @@
             </svg>
             Submissions
           </button>
-          <button id="tab-reports" aria-controls="reports-section">
+          <button type="button" id="tab-reports" aria-controls="reports-section">
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round">
               <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
@@ -61,7 +64,7 @@
             </svg>
             Reports
           </button>
-          <button id="tab-feedback" aria-controls="feedback-section">
+          <button type="button" id="tab-feedback" aria-controls="feedback-section">
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
@@ -69,7 +72,7 @@
             Feedback
           </button>
           <p class="nav-label">Library</p>
-          <button id="tab-search" aria-controls="search-section">
+          <button type="button" id="tab-search" aria-controls="search-section">
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round">
               <circle cx="11" cy="11" r="8" />
@@ -89,7 +92,7 @@
             <p>Review and edit submitted questions before adding them to the live bank.</p>
           </header>
           <div class="admin-controls toolbar">
-            <button id="btn-refresh" class="primary">
+            <button type="button" id="btn-refresh" class="primary">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
@@ -99,8 +102,8 @@
             </button>
             <label class="selection-control"><input type="checkbox" id="select-all" /> Select all</label>
             <span id="selection-count" class="selection-count" aria-live="polite"></span>
-            <button id="btn-approve-selected" class="secondary">Approve selected</button>
-            <button id="btn-delete-selected" class="danger">Delete selected</button>
+            <button type="button" id="btn-approve-selected" class="secondary">Approve selected</button>
+            <button type="button" id="btn-delete-selected" class="danger">Delete selected</button>
           </div>
 
           <div class="table-container">
@@ -127,7 +130,7 @@
             <p>Check reported questions and resolve issues once they’ve been addressed.</p>
           </header>
           <div class="admin-controls toolbar">
-            <button id="btn-refresh-reports" class="primary">Refresh</button>
+            <button type="button" id="btn-refresh-reports" class="primary">Refresh</button>
           </div>
           <div class="table-container">
             <table id="reports-table" role="table" aria-label="Question reports">
@@ -152,7 +155,7 @@
             <p>Read comments, suggestions, and bug reports from players.</p>
           </header>
           <div class="admin-controls toolbar">
-            <button id="btn-refresh-feedback" class="primary">Refresh</button>
+            <button type="button" id="btn-refresh-feedback" class="primary">Refresh</button>
           </div>
           <div class="table-container">
             <table id="feedback-table" role="table" aria-label="Player feedback">
@@ -226,8 +229,8 @@
     <h2 id="modal-title">Confirm action</h2>
     <p id="modal-msg"></p>
     <form method="dialog" class="modal-actions">
-      <button id="modal-cancel" class="secondary" value="cancel" autofocus>Cancel</button>
-      <button id="modal-confirm" class="primary" value="confirm">Confirm</button>
+      <button type="button" id="modal-cancel" class="secondary" value="cancel" autofocus>Cancel</button>
+      <button type="button" id="modal-confirm" class="primary" value="confirm">Confirm</button>
     </form>
   </dialog>
 
