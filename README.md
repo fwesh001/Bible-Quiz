@@ -59,7 +59,7 @@ cd backend
 python app.py
 ```
 
-4. Open the frontend:
+5. Open the frontend:
    - Visit `http://localhost:5000` in your browser
    - The app works on both desktop and mobile screens
 
@@ -143,16 +143,18 @@ Quick notes for the admin UI:
 
 ## 🧪 Tests
 
+Verification scripts live in `scripts/`; run them from the repository root. The upgrade plan is in [`docs/UPGRADE_PLAN.md`](docs/UPGRADE_PLAN.md).
+
 Run from the repository root:
 
 ```text
-node verify_phase1.js
-node verify_phase2.js
-node verify_phase3_audit.js
-node verify_phase3_hints.js
-node verify_phase4.js
-python verify_phase3_api.py
-python verify_phase5_api.py
+node scripts/verify_phase1.js
+node scripts/verify_phase2.js
+node scripts/verify_phase3_audit.js
+node scripts/verify_phase3_hints.js
+node scripts/verify_phase4.js
+python scripts/verify_phase3_api.py
+python scripts/verify_phase5_api.py
 ```
 
 The Python API checks use the Flask test client with a mock database. For browser checks, install Playwright as a **test-only** dependency and install the engines you want to test:
@@ -160,12 +162,12 @@ The Python API checks use the Flask test client with a mock database. For browse
 ```text
 python -m pip install playwright
 python -m playwright install chromium firefox webkit
-python verify_phase2_browser.py
-python verify_phase3_browser.py
-python verify_phase3_hints_browser.py
-python verify_phase4_browser.py
-python verify_phase5_browser.py
-python verify_phase5_flask_browser.py
+python scripts/verify_phase2_browser.py
+python scripts/verify_phase3_browser.py
+python scripts/verify_phase3_hints_browser.py
+python scripts/verify_phase4_browser.py
+python scripts/verify_phase5_browser.py
+python scripts/verify_phase5_flask_browser.py
 ```
 
 Set `QUIZ_BROWSERS=chromium,firefox,webkit` for the final smoke test to run all three engines (the default is Chromium). The browser tests use fixtures and never contact the production API. Before a production release, separately verify health, approved-question loading and an authorized admin sign-in against the intended database without submitting test content.
@@ -211,14 +213,14 @@ Questions are stored in `questions.js` in the `bibleQuestions` array for the sta
 
 ### Phase 2 browser acceptance checks
 
-Run `node verify_phase1.js` and `node verify_phase2.js` to check the source. The
+Run `node scripts/verify_phase1.js` and `node scripts/verify_phase2.js` to check the source. The
 browser test also checks the rendered layout at 375, 768 and 1200 px, all three
 loading placeholders, the local question fallback and results CLS below 0.05.
 
 ```sh
 python -m pip install playwright
 python -m playwright install chromium
-python verify_phase2_browser.py
+python scripts/verify_phase2_browser.py
 ```
 
 The browser test uses local copies of the quiz files and a mocked questions API.
